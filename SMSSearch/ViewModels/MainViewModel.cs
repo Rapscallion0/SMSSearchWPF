@@ -128,7 +128,9 @@ namespace SMS_Search.ViewModels
                 ? raw.Substring(1)
                 : raw;
 
+            SearchVm.IsMultiClauseMode = false;
             SearchVm.SelectedMode = SearchMode.Field;
+            SearchVm.ShowFields = true;
             if (int.TryParse(numericCandidate, out _))
             {
                 SearchVm.IsFieldNumber = true;

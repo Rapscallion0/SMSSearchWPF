@@ -68,6 +68,7 @@ namespace SMS_Search.ViewModels
                     if (string.Equals(lastTabStr, "Records", System.StringComparison.OrdinalIgnoreCase))
                     {
                         SelectedMode = SearchMode.Field;
+                        IsFieldTable = true;
                         ShowRecords = true;
                     }
                     else if (System.Enum.TryParse(lastTabStr, out SearchMode lastMode))
@@ -171,8 +172,6 @@ namespace SMS_Search.ViewModels
         [NotifyPropertyChangedFor(nameof(IsFunctionMode))]
         [NotifyPropertyChangedFor(nameof(IsTotalizerMode))]
         [NotifyPropertyChangedFor(nameof(IsFieldMode))]
-        [NotifyPropertyChangedFor(nameof(IsFieldsTabActive))]
-        [NotifyPropertyChangedFor(nameof(IsRecordsTabActive))]
         [NotifyPropertyChangedFor(nameof(ActiveNumberText))]
         [NotifyPropertyChangedFor(nameof(ActiveDescriptionText))]
         [NotifyPropertyChangedFor(nameof(ActiveAnyMatch))]
@@ -181,7 +180,7 @@ namespace SMS_Search.ViewModels
         [NotifyPropertyChangedFor(nameof(IsActiveFieldTable))]
         [NotifyPropertyChangedFor(nameof(NumberPrefixText))]
         [NotifyPropertyChangedFor(nameof(AvailableClauseFields))]
-        [NotifyPropertyChangedFor(nameof(IsQueryRecordsActive))]
+        [NotifyPropertyChangedFor(nameof(IsLastTransactionVisible))]
         [NotifyPropertyChangedFor(nameof(IsRecordMultiClauseMode))]
         [NotifyPropertyChangedFor(nameof(IsSimpleCriteriaVisible))]
         [NotifyPropertyChangedFor(nameof(IsMultiClauseVisible))]
@@ -191,8 +190,7 @@ namespace SMS_Search.ViewModels
         {
             if (!_isInitializing)
             {
-                string tabKey = (value == SearchMode.Field && ShowRecords) ? "Records" : value.ToString();
-                _configService.SetValue(AppSettings.Sections.Main, AppSettings.Keys.LastTab, tabKey);
+                _configService.SetValue(AppSettings.Sections.Main, AppSettings.Keys.LastTab, value.ToString());
             }
 
             if (value == SearchMode.Function && !IsFunctionNumber && !IsFunctionDescription)
@@ -203,7 +201,7 @@ namespace SMS_Search.ViewModels
             {
                 IsTotalizerNumber = true;
             }
-            else if (value == SearchMode.Field && ShowFields)
+            else if (value == SearchMode.Field)
             {
                 RestoreFieldsTabCriterion();
             }
@@ -307,7 +305,7 @@ namespace SMS_Search.ViewModels
         {
             if (value && !_isRestoringFieldsCriterion)
             {
-                if (ShowFields) _fieldsTabCriterion = SearchType.Number;
+                _fieldsTabCriterion = SearchType.Number;
                 IsFieldDescription = false;
                 IsFieldTable = false;
                 OnPropertyChanged(nameof(IsActiveNumber));
@@ -320,7 +318,7 @@ namespace SMS_Search.ViewModels
         {
             if (value && !_isRestoringFieldsCriterion)
             {
-                if (ShowFields) _fieldsTabCriterion = SearchType.Description;
+                _fieldsTabCriterion = SearchType.Description;
                 IsFieldNumber = false;
                 IsFieldTable = false;
                 OnPropertyChanged(nameof(IsActiveNumber));
@@ -333,7 +331,7 @@ namespace SMS_Search.ViewModels
         {
             if (value && !_isRestoringFieldsCriterion)
             {
-                if (ShowFields) _fieldsTabCriterion = SearchType.Table;
+                _fieldsTabCriterion = SearchType.Table;
                 IsFieldNumber = false;
                 IsFieldDescription = false;
                 OnPropertyChanged(nameof(IsActiveNumber));
@@ -401,18 +399,13 @@ namespace SMS_Search.ViewModels
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(IsLastTransactionVisible))]
-        [NotifyPropertyChangedFor(nameof(IsQueryRecordsActive))]
-        [NotifyPropertyChangedFor(nameof(IsFieldsTabActive))]
-        [NotifyPropertyChangedFor(nameof(IsRecordsTabActive))]
         [NotifyPropertyChangedFor(nameof(IsRecordMultiClauseMode))]
         [NotifyPropertyChangedFor(nameof(IsSimpleCriteriaVisible))]
         [NotifyPropertyChangedFor(nameof(IsMultiClauseVisible))]
         private bool _showFields = true;
 
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(IsQueryRecordsActive))]
-        [NotifyPropertyChangedFor(nameof(IsFieldsTabActive))]
-        [NotifyPropertyChangedFor(nameof(IsRecordsTabActive))]
+        [NotifyPropertyChangedFor(nameof(IsLastTransactionVisible))]
         [NotifyPropertyChangedFor(nameof(IsRecordMultiClauseMode))]
         [NotifyPropertyChangedFor(nameof(IsSimpleCriteriaVisible))]
         [NotifyPropertyChangedFor(nameof(IsMultiClauseVisible))]
@@ -423,25 +416,10 @@ namespace SMS_Search.ViewModels
             if (value)
             {
                 ShowFields = false;
-                _isRestoringFieldsCriterion = true;
-                try
+                if (!IsMultiClauseMode)
                 {
                     IsFieldTable = true;
-                    IsFieldNumber = false;
-                    IsFieldDescription = false;
-                }
-                finally
-                {
-                    _isRestoringFieldsCriterion = false;
-                }
-
-                if (!_isInitializing)
-                {
-                    if (SelectedMode == SearchMode.Field)
-                    {
-                        _configService.SetValue(AppSettings.Sections.Main, AppSettings.Keys.LastTab, "Records");
-                    }
-                    if (!IsMultiClauseMode)
+                    if (!_isInitializing)
                     {
                         WeakReferenceMessenger.Default.Send(new FocusTableMessage(true));
                     }
@@ -465,6 +443,7 @@ namespace SMS_Search.ViewModels
             }
             OnPropertyChanged(nameof(IsActiveNumber));
             OnPropertyChanged(nameof(IsActiveDescription));
+            OnPropertyChanged(nameof(IsActiveFieldTable));
         }
 
         partial void OnShowFieldsChanged(bool value)
@@ -472,17 +451,43 @@ namespace SMS_Search.ViewModels
             if (value)
             {
                 ShowRecords = false;
-                RestoreFieldsTabCriterion();
-
-                if (!_isInitializing)
-                {
-                    if (SelectedMode == SearchMode.Field)
-                    {
-                        _configService.SetValue(AppSettings.Sections.Main, AppSettings.Keys.LastTab, SearchMode.Field.ToString());
-                    }
-                }
             }
             SyncClauseModes();
+        }
+
+        [RelayCommand]
+        private void SelectTableQueryMode(string? mode)
+        {
+            IsFieldTable = true;
+            if (string.Equals(mode, "Records", System.StringComparison.OrdinalIgnoreCase))
+            {
+                ShowRecords = true;
+            }
+            else
+            {
+                ShowFields = true;
+            }
+            if (!_isInitializing && !IsMultiClauseMode)
+            {
+                WeakReferenceMessenger.Default.Send(new FocusTableMessage(true));
+            }
+        }
+
+        [RelayCommand]
+        private void SelectAdvancedQueryMode(string? mode)
+        {
+            if (string.Equals(mode, "Records", System.StringComparison.OrdinalIgnoreCase))
+            {
+                ShowRecords = true;
+                if (Tables.Count == 0 && LoadTablesCommand != null)
+                {
+                    LoadTablesCommand.Execute(null);
+                }
+            }
+            else
+            {
+                ShowFields = true;
+            }
         }
 
         private void SyncClauseModes()
@@ -522,7 +527,7 @@ namespace SMS_Search.ViewModels
         {
             get
             {
-                if (ShowFields) return false;
+                if (!IsFieldMode || !ShowRecords) return false;
                 if (string.IsNullOrEmpty(SelectedTable)) return false;
                 return SelectedTable.StartsWith("SAL_", System.StringComparison.OrdinalIgnoreCase) ||
                        SelectedTable.StartsWith("REC_", System.StringComparison.OrdinalIgnoreCase);
@@ -552,33 +557,6 @@ namespace SMS_Search.ViewModels
         {
             get => SelectedMode == SearchMode.Field;
             set { if (value) SelectedMode = SearchMode.Field; }
-        }
-
-        public bool IsFieldsTabActive
-        {
-            get => SelectedMode == SearchMode.Field && ShowFields;
-            set
-            {
-                if (value)
-                {
-                    ShowFields = true;
-                    SelectedMode = SearchMode.Field;
-                }
-            }
-        }
-
-        public bool IsRecordsTabActive
-        {
-            get => SelectedMode == SearchMode.Field && ShowRecords;
-            set
-            {
-                if (value)
-                {
-                    ShowRecords = true;
-                    SelectedMode = SearchMode.Field;
-                    IsFieldTable = true;
-                }
-            }
         }
 
         public string NumberPrefixText => SelectedMode == SearchMode.Field ? "F" : string.Empty;
@@ -744,7 +722,6 @@ namespace SMS_Search.ViewModels
             }
         }
 
-        public bool IsQueryRecordsActive => IsFieldMode && ShowRecords;
         public bool IsRecordMultiClauseMode => IsFieldMode && ShowRecords && IsMultiClauseMode;
         public bool IsSimpleCriteriaVisible => !IsMultiClauseMode;
         public bool IsMultiClauseVisible => IsMultiClauseMode;
@@ -771,14 +748,14 @@ namespace SMS_Search.ViewModels
                 string? lastTabStr = _configService.GetValue(AppSettings.Sections.Main, AppSettings.Keys.LastTab);
                 if (string.Equals(lastTabStr, "Records", System.StringComparison.OrdinalIgnoreCase))
                 {
-                    ShowRecords = true;
                     SelectedMode = SearchMode.Field;
                     IsFieldTable = true;
+                    ShowRecords = true;
                 }
                 else if (System.Enum.TryParse(lastTabStr, out SearchMode lastTab))
                 {
-                    if (lastTab == SearchMode.Field) ShowFields = true;
                     SelectedMode = lastTab;
+                    if (lastTab == SearchMode.Field) ShowFields = true;
                 }
             }
             else if (tabPref == LayoutSearchTabPreference.Function)
@@ -791,16 +768,16 @@ namespace SMS_Search.ViewModels
             }
             else if (tabPref == LayoutSearchTabPreference.Field)
             {
-                ShowFields = true;
                 SelectedMode = SearchMode.Field;
+                ShowFields = true;
             }
+#pragma warning disable CS0618
             else if (tabPref == LayoutSearchTabPreference.Records)
+#pragma warning restore CS0618
             {
-                ShowRecords = true;
                 SelectedMode = SearchMode.Field;
                 IsFieldTable = true;
-                IsFieldNumber = false;
-                IsFieldDescription = false;
+                ShowRecords = true;
             }
 
             bool? targetAdvanced = modePref switch
@@ -815,6 +792,10 @@ namespace SMS_Search.ViewModels
             {
                 if (targetAdvanced.Value && !IsMultiClauseMode)
                 {
+                    if (SelectedMode == SearchMode.Field && !IsFieldTable && ShowRecords)
+                    {
+                        ShowFields = true;
+                    }
                     PromoteSimpleToClauses();
                     IsMultiClauseMode = true;
                 }
@@ -893,19 +874,38 @@ namespace SMS_Search.ViewModels
         {
             if (!IsMultiClauseMode)
             {
+                if (SelectedMode == SearchMode.Field && !IsFieldTable && ShowRecords)
+                {
+                    ShowFields = true;
+                }
                 PromoteSimpleToClauses();
                 IsMultiClauseMode = true;
             }
             else
             {
                 IsMultiClauseMode = false;
+                if (SelectedMode == SearchMode.Field && ShowRecords)
+                {
+                    IsFieldTable = true;
+                }
             }
         }
 
         private void PromoteSimpleToClauses()
         {
+            foreach (var existing in Clauses)
+            {
+                existing.PropertyChanged -= ClauseRow_PropertyChanged;
+            }
             Clauses.Clear();
             _clauseGroups.Clear();
+
+            if (SelectedMode == SearchMode.Field && ShowRecords)
+            {
+                Clauses.Add(CreateClauseRow(SearchFieldTarget.Description, SearchComparisonOperator.Equals, string.Empty));
+                RefreshClauseMetadata();
+                return;
+            }
 
             string numVal = ActiveNumberText ?? string.Empty;
             var numOp = numVal.Contains('*') || numVal.Contains('?')
@@ -1308,8 +1308,15 @@ namespace SMS_Search.ViewModels
             SelectedMode = definition.Mode;
             if (definition.Mode == SearchMode.Field)
             {
-                if (definition.ShowFields) ShowFields = true;
-                else ShowRecords = true;
+                if (definition.ShowFields)
+                {
+                    ShowFields = true;
+                }
+                else
+                {
+                    IsFieldTable = true;
+                    ShowRecords = true;
+                }
 
                 if (!string.IsNullOrWhiteSpace(definition.SelectedTable))
                 {
@@ -1894,22 +1901,17 @@ namespace SMS_Search.ViewModels
             }
             else if (SelectedMode == SearchMode.Field)
             {
-                if (ShowRecords)
-                {
-                    criteria.Type = SearchType.Table;
-                    criteria.Value = SelectedTable;
-                    criteria.ShowFields = false;
-                    criteria.LastTransaction = IsLastTransactionVisible && LastTransaction;
-                }
-                else if (IsFieldNumber)
+                if (IsFieldNumber)
                 {
                     criteria.Type = SearchType.Number;
                     criteria.Value = FieldNumberText;
+                    criteria.ShowFields = true;
                 }
                 else if (IsFieldDescription)
                 {
                     criteria.Type = SearchType.Description;
                     criteria.Value = FieldDescriptionText;
+                    criteria.ShowFields = true;
                 }
                 else if (IsFieldCustomSql)
                 {

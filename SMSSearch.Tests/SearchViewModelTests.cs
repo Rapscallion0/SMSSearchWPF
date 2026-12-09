@@ -153,6 +153,7 @@ namespace SMSSearch.Tests
             vm.ToggleMultiClauseCommand.Execute(null);
 
             vm.AddClauseCommand.Execute(null);
+            vm.AddClauseCommand.Execute(null);
             vm.Clauses[0].ColumnName = "F1032";
             vm.Clauses[0].Operator = SearchComparisonOperator.Equals;
             vm.Clauses[0].Value = "123";
@@ -322,30 +323,47 @@ namespace SMSSearch.Tests
             Assert.Equal(SearchMode.Totalizer, vm.SelectedMode);
             Assert.True(vm.IsMultiClauseMode);
 
-            // Records -> activates Field + ShowRecords + IsRecordsTabActive
+            // Legacy Records profile -> activates Field + Table + ShowRecords
+#pragma warning disable CS0618
             vm.ApplyLayoutSearchPreferences(LayoutSearchTabPreference.Records, LayoutSearchModePreference.Simple);
+#pragma warning restore CS0618
             Assert.Equal(SearchMode.Field, vm.SelectedMode);
-            Assert.True(vm.IsRecordsTabActive);
-            Assert.False(vm.IsFieldsTabActive);
+            Assert.True(vm.IsFieldTable);
             Assert.True(vm.ShowRecords);
+            Assert.False(vm.ShowFields);
             Assert.False(vm.IsMultiClauseMode);
+            vm.SelectedTable = "SAL_REG";
+            var legacyRecCriteria = vm.GetSearchCriteria();
+            Assert.Equal(SearchType.Table, legacyRecCriteria.Type);
+            Assert.False(legacyRecCriteria.ShowFields);
+            Assert.Equal("SAL_REG", legacyRecCriteria.Value);
 
-            // Switching to Fields tab activates ShowFields
-            vm.IsFieldsTabActive = true;
-            Assert.True(vm.IsFieldsTabActive);
-            Assert.False(vm.IsRecordsTabActive);
+            // Legacy LastTab = "Records" with LayoutSearchTabPreference.Last -> activates Field + Table + ShowRecords
+            config.Setup(c => c.GetValue(AppSettings.Sections.Main, AppSettings.Keys.LastTab)).Returns("Records");
+            vm.SelectedMode = SearchMode.Function;
+            vm.ShowFields = true;
+            vm.ApplyLayoutSearchPreferences(LayoutSearchTabPreference.Last, LayoutSearchModePreference.Simple);
+            Assert.Equal(SearchMode.Field, vm.SelectedMode);
+            Assert.True(vm.IsFieldTable);
+            Assert.True(vm.ShowRecords);
+            Assert.False(vm.ShowFields);
+
+            // Switching back to ShowFields via Field tab preference
+            vm.ApplyLayoutSearchPreferences(LayoutSearchTabPreference.Field, LayoutSearchModePreference.Simple);
+            Assert.Equal(SearchMode.Field, vm.SelectedMode);
             Assert.True(vm.ShowFields);
+            Assert.False(vm.ShowRecords);
 
-            // Selecting Number on Fields, switching to Records, and back to Fields preserves Number
+            // Selecting Number on Fields, switching to Records on Table, and back to Number preserves Number
             vm.IsFieldNumber = true;
             vm.SelectedTable = "SAL_REG";
-            vm.IsRecordsTabActive = true;
+            vm.ShowRecords = true;
             Assert.True(vm.IsFieldTable);
             var recCriteria = vm.GetSearchCriteria();
             Assert.Equal(SearchType.Table, recCriteria.Type);
             Assert.False(recCriteria.ShowFields);
             Assert.Equal("SAL_REG", recCriteria.Value);
-            vm.IsFieldsTabActive = true;
+            vm.IsFieldNumber = true;
             Assert.True(vm.IsFieldNumber);
             Assert.False(vm.IsFieldTable);
 
@@ -354,7 +372,7 @@ namespace SMSSearch.Tests
             vm.IsFieldNumber = false;
             vm.SelectedMode = SearchMode.Function;
             vm.IsFieldTable = false; // simulates WPF RadioButton GroupName clearing IsFieldTable
-            vm.IsFieldsTabActive = true;
+            vm.SelectedMode = SearchMode.Field;
             Assert.True(vm.IsFieldTable);
 
             // GroupName pushing false to IsActiveNumber/Description/FieldTable must never leave a tab unselected
@@ -370,7 +388,8 @@ namespace SMSSearch.Tests
             Assert.True(vm.IsActiveDescription);
 
             // Setting IsFieldTable clears IsFieldNumber so Table search filters by SelectedTable
-            vm.IsFieldsTabActive = true;
+            vm.SelectedMode = SearchMode.Field;
+            vm.ShowFields = true;
             vm.IsFieldNumber = true;
             vm.SelectedTable = "SYS_TAB";
             vm.IsFieldTable = true;
@@ -378,6 +397,108 @@ namespace SMSSearch.Tests
             Assert.Equal(SearchType.Table, tblCriteria.Type);
             Assert.True(tblCriteria.ShowFields);
             Assert.Equal("SYS_TAB", tblCriteria.Value);
+        }
+
+        [Fact]
+        public void SelectTableQueryModeCommand_SwitchesBetweenFieldsAndRecordsWhileKeepingTableSelected()
+        {
+            using var vm = CreateViewModel();
+            vm.SelectedMode = SearchMode.Field;
+            vm.SelectedTable = "SAL_REG";
+
+            // Start on Records
+            vm.SelectTableQueryModeCommand.Execute("Records");
+            Assert.True(vm.IsFieldTable);
+            Assert.True(vm.ShowRecords);
+            Assert.False(vm.ShowFields);
+            Assert.True(vm.IsLastTransactionVisible);
+
+            // Switching to Fields on Table row must keep Table selected (not jump to Number)
+            vm.SelectTableQueryModeCommand.Execute("Fields");
+            Assert.True(vm.IsFieldTable);
+            Assert.True(vm.ShowFields);
+            Assert.False(vm.ShowRecords);
+            Assert.False(vm.IsLastTransactionVisible);
+
+            // Switch to Number while ShowRecords is already true, then click Records pill again
+            vm.ShowRecords = true;
+            vm.IsFieldNumber = true;
+            Assert.True(vm.ShowRecords);
+            Assert.False(vm.IsFieldTable);
+
+            vm.SelectTableQueryModeCommand.Execute("Records");
+            Assert.True(vm.IsFieldTable);
+            Assert.True(vm.ShowRecords);
+        }
+
+        [Fact]
+        public void FieldSimpleMode_NumberAndDescriptionTakePrecedenceWhenShowRecordsIsTrue()
+        {
+            using var vm = CreateViewModel();
+            vm.SelectedMode = SearchMode.Field;
+            vm.SelectedTable = "SAL_REG";
+            vm.ShowRecords = true;
+
+            vm.IsFieldNumber = true;
+            vm.FieldNumberText = "1032";
+            var numCriteria = vm.GetSearchCriteria();
+            Assert.Equal(SearchType.Number, numCriteria.Type);
+            Assert.Equal("1032", numCriteria.Value);
+            Assert.True(numCriteria.ShowFields);
+
+            vm.IsFieldDescription = true;
+            vm.FieldDescriptionText = "Total";
+            var descCriteria = vm.GetSearchCriteria();
+            Assert.Equal(SearchType.Description, descCriteria.Type);
+            Assert.Equal("Total", descCriteria.Value);
+            Assert.True(descCriteria.ShowFields);
+        }
+
+        [Fact]
+        public void ToggleMultiClause_OnFieldsTab_RespectsActiveCriterionAndDoesNotLeakTextIntoRecords()
+        {
+            using var vm = CreateViewModel();
+            vm.SelectedMode = SearchMode.Field;
+            vm.SelectedTable = "SAL_REG";
+
+            // Case 1: Active criterion is Number even though ShowRecords was previously true -> enters Field metadata Advanced Mode
+            vm.ShowRecords = true;
+            vm.IsFieldNumber = true;
+            vm.FieldNumberText = "1032";
+            vm.ToggleMultiClauseCommand.Execute(null);
+
+            Assert.True(vm.IsMultiClauseMode);
+            Assert.False(vm.IsRecordMultiClauseMode);
+            Assert.True(vm.ShowFields);
+            Assert.Equal(2, vm.Clauses.Count);
+            Assert.False(vm.Clauses[0].IsRecordQueryMode);
+
+            // Exit back to Simple Mode
+            vm.ToggleMultiClauseCommand.Execute(null);
+            Assert.False(vm.IsMultiClauseMode);
+
+            // Case 2: Active criterion is Table + Records -> enters Record Multi-Clause with 1 clean empty clause
+            vm.FieldNumberText = "9999";
+            vm.FieldDescriptionText = "StaleText";
+            vm.SelectTableQueryModeCommand.Execute("Records");
+            vm.ToggleMultiClauseCommand.Execute(null);
+
+            Assert.True(vm.IsMultiClauseMode);
+            Assert.True(vm.IsRecordMultiClauseMode);
+            Assert.Single(vm.Clauses);
+            Assert.True(vm.Clauses[0].IsRecordQueryMode);
+            Assert.Equal(string.Empty, vm.Clauses[0].Value);
+
+            // Case 3: Toggling Fields <-> Records inside Advanced Mode flips IsRecordMultiClauseMode and clause modes
+            vm.SelectAdvancedQueryModeCommand.Execute("Fields");
+            Assert.False(vm.IsRecordMultiClauseMode);
+            Assert.True(vm.ShowFields);
+            Assert.False(vm.Clauses[0].IsRecordQueryMode);
+
+            vm.SelectAdvancedQueryModeCommand.Execute("Records");
+            Assert.True(vm.IsRecordMultiClauseMode);
+            Assert.True(vm.ShowRecords);
+            Assert.True(vm.Clauses[0].IsRecordQueryMode);
         }
 
         [Fact]

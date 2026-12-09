@@ -50,6 +50,11 @@
             </Setter>
         </Style>
 
+        <Style x:Key="CompactSegmentedRadioStyle" TargetType="RadioButton" BasedOn="{StaticResource SegmentedRadioStyle}">
+            <Setter Property="Padding" Value="8,2"/>
+            <Setter Property="FontSize" Value="11"/>
+        </Style>
+
         <Style x:Key="SubtleActionButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
@@ -117,14 +122,9 @@
                                      IsChecked="{Binding IsTotalizerMode}"
                                      GroupName="SearchModeGroup"
                                      Checked="ModeRadio_Checked"/>
-                        <RadioButton Content="Fields"
+                        <RadioButton Content="Tables &amp; Fields"
                                      Style="{StaticResource SegmentedRadioStyle}"
-                                     IsChecked="{Binding IsFieldsTabActive}"
-                                     GroupName="SearchModeGroup"
-                                     Checked="ModeRadio_Checked"/>
-                        <RadioButton Content="Records"
-                                     Style="{StaticResource SegmentedRadioStyle}"
-                                     IsChecked="{Binding IsRecordsTabActive}"
+                                     IsChecked="{Binding IsFieldMode}"
                                      GroupName="SearchModeGroup"
                                      Checked="ModeRadio_Checked"/>
                     </StackPanel>
@@ -190,8 +190,8 @@
 
             <!-- Simple Unified Criteria Panel -->
             <StackPanel Grid.Row="1" Visibility="{Binding IsSimpleCriteriaVisible, Converter={StaticResource BoolToVis}}">
-                <!-- Number Row (hidden in Query Records mode) -->
-                <Grid Margin="0,0,0,5" Visibility="{Binding IsQueryRecordsActive, Converter={StaticResource BoolToCollapsed}}">
+                <!-- Number Row -->
+                <Grid Margin="0,0,0,5">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="95"/>
                         <ColumnDefinition Width="*"/>
@@ -235,8 +235,8 @@
                     </Button>
                 </Grid>
 
-                <!-- Description Row (hidden in Query Records mode) -->
-                <Grid Margin="0,0,0,5" Visibility="{Binding IsQueryRecordsActive, Converter={StaticResource BoolToCollapsed}}">
+                <!-- Description Row -->
+                <Grid Margin="0,0,0,5">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="95"/>
                         <ColumnDefinition Width="*"/>
@@ -295,6 +295,7 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="95"/>
                         <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
@@ -362,22 +363,61 @@
                         </Control>
                     </Button>
 
-                    <Button Grid.Column="3"
+                    <CheckBox Grid.Column="3"
+                              Content="Last Transaction"
+                              IsChecked="{Binding LastTransaction}"
+                              Margin="4,0,8,0"
+                              Visibility="{Binding IsLastTransactionVisible, Converter={StaticResource BoolToVis}}"
+                              VerticalAlignment="Center"/>
+
+                    <Border Grid.Column="4"
+                            Background="{DynamicResource SurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderBrushKey}"
+                            BorderThickness="1"
+                            CornerRadius="4"
+                            Padding="1"
+                            Margin="0"
+                            VerticalAlignment="Center">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Opacity" Value="0.65"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsActiveFieldTable}" Value="True">
+                                        <Setter Property="Opacity" Value="1.0"/>
+                                    </DataTrigger>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter Property="Opacity" Value="1.0"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton Content="Fields"
+                                         Style="{StaticResource CompactSegmentedRadioStyle}"
+                                         IsChecked="{Binding ShowFields}"
+                                         Command="{Binding SelectTableQueryModeCommand}"
+                                         CommandParameter="Fields"
+                                         GroupName="SimpleFieldTableAction"
+                                         ToolTip="Show table field definitions / schema"/>
+                            <RadioButton Content="Records"
+                                         Style="{StaticResource CompactSegmentedRadioStyle}"
+                                         IsChecked="{Binding ShowRecords}"
+                                         Command="{Binding SelectTableQueryModeCommand}"
+                                         CommandParameter="Records"
+                                         GroupName="SimpleFieldTableAction"
+                                         ToolTip="Query records (SELECT * FROM table)"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Button Grid.Column="5"
                             Command="{Binding BuildSqlCommand}"
                             CommandParameter="Table"
-                            Margin="2,0,0,0"
+                            Margin="5,0,0,0"
                             ToolTip="Build SQL"
                             Style="{StaticResource TransparentIconButtonStyle}"
                             VerticalAlignment="Center">
                         <Control Template="{StaticResource Icon_BuildSql}" Width="16" Height="16"/>
                     </Button>
-
-                    <CheckBox Grid.Column="4"
-                              Content="Last Transaction"
-                              IsChecked="{Binding LastTransaction}"
-                              Margin="10,0,0,0"
-                              Visibility="{Binding IsLastTransactionVisible, Converter={StaticResource BoolToVis}}"
-                              VerticalAlignment="Center"/>
                 </Grid>
             </StackPanel>
 
@@ -390,41 +430,90 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- Target Table Header (Query Records in Advanced Mode) -->
-                <Grid Grid.Row="0" Margin="0,0,0,8" Visibility="{Binding IsRecordMultiClauseMode, Converter={StaticResource BoolToVis}}">
+                <!-- Fields Advanced Header Bar (Query: [Fields | Records] + Target Table) -->
+                <Grid Grid.Row="0" Margin="0,0,0,8" Visibility="{Binding IsFieldMode, Converter={StaticResource BoolToVis}}">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="46"/>
+                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="Table" VerticalAlignment="Center" FontWeight="SemiBold"/>
-                    <ComboBox Grid.Column="1"
-                              ItemsSource="{Binding Tables}"
-                              SelectedItem="{Binding SelectedTable}"
-                              Height="25"
-                              IsEditable="True"
-                              Margin="0,0,5,0"
-                              VirtualizingStackPanel.IsVirtualizing="True"
-                              VirtualizingStackPanel.VirtualizationMode="Recycling">
-                        <ComboBox.InputBindings>
-                            <KeyBinding Key="Enter" Command="{Binding DataContext.SearchCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
-                        </ComboBox.InputBindings>
-                    </ComboBox>
-                    <Button Grid.Column="2"
-                            Command="{Binding RefreshTablesCommand}"
-                            Style="{StaticResource TransparentIconButtonStyle}"
-                            ToolTip="Refresh Tables"
-                            Width="25"
-                            Height="25">
-                        <Control Template="{StaticResource Icon_Refresh}" Width="16" Height="16"/>
-                    </Button>
-                    <CheckBox Grid.Column="3"
-                              Content="Last Transaction"
-                              IsChecked="{Binding LastTransaction}"
-                              Margin="10,0,0,0"
-                              Visibility="{Binding IsLastTransactionVisible, Converter={StaticResource BoolToVis}}"
-                              VerticalAlignment="Center"/>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Query:"
+                                   FontSize="11.5"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,6,0"/>
+                        <Border Background="{DynamicResource SurfaceBrush}"
+                                BorderBrush="{DynamicResource BorderBrushKey}"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="1"
+                                VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton Content="Fields"
+                                             Style="{StaticResource CompactSegmentedRadioStyle}"
+                                             IsChecked="{Binding ShowFields}"
+                                             Command="{Binding SelectAdvancedQueryModeCommand}"
+                                             CommandParameter="Fields"
+                                             GroupName="AdvancedFieldQueryMode"
+                                             ToolTip="Search field metadata definitions"/>
+                                <RadioButton Content="Records"
+                                             Style="{StaticResource CompactSegmentedRadioStyle}"
+                                             IsChecked="{Binding ShowRecords}"
+                                             Command="{Binding SelectAdvancedQueryModeCommand}"
+                                             CommandParameter="Records"
+                                             GroupName="AdvancedFieldQueryMode"
+                                             ToolTip="Query records from a target table"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <Grid Grid.Column="1" Margin="12,0,0,0" Visibility="{Binding IsRecordMultiClauseMode, Converter={StaticResource BoolToVis}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="Table" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,6,0"/>
+                        <ComboBox Grid.Column="1"
+                                  x:Name="AdvancedTableComboBox"
+                                  ItemsSource="{Binding Tables}"
+                                  SelectedItem="{Binding SelectedTable}"
+                                  Height="25"
+                                  IsEditable="True"
+                                  Margin="0,0,5,0"
+                                  VirtualizingStackPanel.IsVirtualizing="True"
+                                  VirtualizingStackPanel.VirtualizationMode="Recycling">
+                            <ComboBox.InputBindings>
+                                <KeyBinding Key="Enter" Command="{Binding DataContext.SearchCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                            </ComboBox.InputBindings>
+                        </ComboBox>
+                        <Button Grid.Column="2"
+                                Command="{Binding RefreshTablesCommand}"
+                                Style="{StaticResource TransparentIconButtonStyle}"
+                                ToolTip="Refresh Tables"
+                                Width="25"
+                                Height="25">
+                            <Control Template="{StaticResource Icon_Refresh}" Width="16" Height="16"/>
+                        </Button>
+                        <CheckBox Grid.Column="3"
+                                  Content="Last Transaction"
+                                  IsChecked="{Binding LastTransaction}"
+                                  Margin="10,0,0,0"
+                                  Visibility="{Binding IsLastTransactionVisible, Converter={StaticResource BoolToVis}}"
+                                  VerticalAlignment="Center"/>
+                    </Grid>
+
+                    <TextBlock Grid.Column="1"
+                               Text="Filter across all tables by Number, Description, or Table below"
+                               FontSize="11.5"
+                               FontStyle="Italic"
+                               Foreground="{DynamicResource SecondaryTextBrush}"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"
+                               Margin="12,0,0,0"
+                               Visibility="{Binding IsRecordMultiClauseMode, Converter={StaticResource BoolToCollapsed}}"/>
                 </Grid>
 
                 <!-- Column Headers -->
@@ -440,7 +529,18 @@
                         <ColumnDefinition Width="28"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="3" Text="And/Or" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="2,0"/>
-                    <TextBlock Grid.Column="4" Text="Field" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="2,0"/>
+                    <TextBlock Grid.Column="4" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="2,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Text" Value="Field"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsRecordMultiClauseMode}" Value="True">
+                                        <Setter Property="Text" Value="Column"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                     <TextBlock Grid.Column="5" Text="Operator" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="2,0"/>
                     <TextBlock Grid.Column="6" Text="Value" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="2,0"/>
                 </Grid>

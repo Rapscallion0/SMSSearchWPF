@@ -160,6 +160,7 @@ namespace SMS_Search.ViewModels.Settings
              if ("Toast".Contains(query, System.StringComparison.OrdinalIgnoreCase)) return true;
              if ("Notification".Contains(query, System.StringComparison.OrdinalIgnoreCase)) return true;
              if ("Query".Contains(query, System.StringComparison.OrdinalIgnoreCase)) return true;
+             if ("Tables".Contains(query, System.StringComparison.OrdinalIgnoreCase)) return true;
              if ("Fields".Contains(query, System.StringComparison.OrdinalIgnoreCase)) return true;
              if ("Records".Contains(query, System.StringComparison.OrdinalIgnoreCase)) return true;
              if ("Theme".Contains(query, System.StringComparison.OrdinalIgnoreCase)) return true;

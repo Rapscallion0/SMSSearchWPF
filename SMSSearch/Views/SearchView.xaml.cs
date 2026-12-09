@@ -64,7 +64,7 @@ namespace SMS_Search.Views
         private readonly System.Collections.Generic.Dictionary<string, int> _lastFocusedClauseIndexByTab = new();
 
         private static string GetActiveTabKey(SearchViewModel vm) =>
-            vm.IsRecordsTabActive ? "Records" : vm.SelectedMode.ToString();
+            vm.IsRecordMultiClauseMode ? "Field_Records" : vm.SelectedMode.ToString();
 
         private void TypingTimer_Tick(object? sender, EventArgs e)
         {

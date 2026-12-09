@@ -7,6 +7,7 @@ namespace SMS_Search.Data
     {
         Function,
         Totalizer,
+        [System.ComponentModel.Description("Tables & Fields")]
         Field,
         [System.ComponentModel.Description("Last open tab")]
         Last
@@ -14,15 +15,16 @@ namespace SMS_Search.Data
     public enum LayoutSearchTabPreference
     {
         [System.ComponentModel.Description("Function")]
-        Function,
+        Function = 0,
         [System.ComponentModel.Description("Totalizer")]
-        Totalizer,
-        [System.ComponentModel.Description("Fields")]
-        Field,
+        Totalizer = 1,
+        [System.ComponentModel.Description("Tables & Fields")]
+        Field = 2,
+        [System.Obsolete("Merged into Field tab; retained for backward-compatible profile migration.")]
         [System.ComponentModel.Description("Records")]
-        Records,
+        Records = 3,
         [System.ComponentModel.Description("Last used")]
-        Last
+        Last = 4
     }
     public enum LayoutSearchModePreference
     {

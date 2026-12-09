@@ -428,9 +428,7 @@ namespace SMS_Search
             base.OnClosing(e);
 
             _layoutAutoSaveTimer?.Stop();
-            string lastTabKey = _viewModel.SearchVm.IsRecordsTabActive
-                ? "Records"
-                : _viewModel.SearchVm.SelectedMode.ToString();
+            string lastTabKey = _viewModel.SearchVm.SelectedMode.ToString();
             _state.SetValue(AppSettings.Sections.Main, AppSettings.Keys.LastTab, lastTabKey);
             SaveActiveWorkspaceSnapshot();
 

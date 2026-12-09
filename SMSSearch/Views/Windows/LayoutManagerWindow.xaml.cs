@@ -35,7 +35,13 @@ namespace SMS_Search.Views.Windows
             _mainWindow = mainWindow;
             _layoutService = layoutService;
             _isRefreshing = true;
-            CmbSearchTab.ItemsSource = Enum.GetValues<SMS_Search.Data.LayoutSearchTabPreference>();
+            CmbSearchTab.ItemsSource = new[]
+            {
+                SMS_Search.Data.LayoutSearchTabPreference.Function,
+                SMS_Search.Data.LayoutSearchTabPreference.Totalizer,
+                SMS_Search.Data.LayoutSearchTabPreference.Field,
+                SMS_Search.Data.LayoutSearchTabPreference.Last
+            };
             CmbSearchMode.ItemsSource = Enum.GetValues<SMS_Search.Data.LayoutSearchModePreference>();
             _isRefreshing = false;
 
@@ -157,7 +163,14 @@ namespace SMS_Search.Views.Windows
             ChkPromptOnClose.IsChecked = !hasSelection || !selected!.SuppressCloseSavePrompt;
             CmbSearchTab.IsEnabled = hasSelection;
             CmbSearchMode.IsEnabled = hasSelection;
-            CmbSearchTab.SelectedItem = hasSelection ? selected!.SearchTabPreference : SMS_Search.Data.LayoutSearchTabPreference.Function;
+#pragma warning disable CS0618
+            var displayedTabPref = hasSelection
+                ? (selected!.SearchTabPreference == SMS_Search.Data.LayoutSearchTabPreference.Records
+                    ? SMS_Search.Data.LayoutSearchTabPreference.Field
+                    : selected!.SearchTabPreference)
+                : SMS_Search.Data.LayoutSearchTabPreference.Function;
+#pragma warning restore CS0618
+            CmbSearchTab.SelectedItem = displayedTabPref;
             CmbSearchMode.SelectedItem = hasSelection ? selected!.SearchModePreference : SMS_Search.Data.LayoutSearchModePreference.Simple;
             _isRefreshing = prevRefreshing;
         }
