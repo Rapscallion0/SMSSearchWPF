@@ -112,7 +112,7 @@ namespace SMS_Search.Services
             if (!exists)
             {
                 string? err = mode == DictionarySourceMode.Csv
-                    ? "Fields.csv not found. Browse for Fields.csv or place it beside the executable."
+                    ? "Fields.csv not found. Click 'Locate Fields.csv...' in the status bar, browse in Settings → Connection, or place it beside the executable."
                     : null;
 
                 return new DictionaryStatus

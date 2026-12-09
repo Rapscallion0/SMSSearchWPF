@@ -53,7 +53,7 @@
   },
   {
     "Title": "Primary Purchase Requirement Code",
-    "Description": "Indicates what the Purchase Requirement means (Number of Units, Value, Weight).",
+    "Description": "Indicates the unit/type of the purchase requirement (units, cash value, weight, or cashier intervention). Codes 5\u20138 are reserved by GS1.",
     "MinLength": 1,
     "MaxLength": 1,
     "DataType": "N",
@@ -61,43 +61,27 @@
     "Options": [
       {
         "Value": "0",
-        "Label": "Specified Items"
+        "Label": "Units (Threshold Quantity)"
       },
       {
         "Value": "1",
-        "Label": "1 Item"
+        "Label": "Cash Value of Qualifying Items (2 implied decimals)"
       },
       {
         "Value": "2",
-        "Label": "2 Items"
+        "Label": "Cash Value of Total Transaction (2 implied decimals)"
       },
       {
         "Value": "3",
-        "Label": "3 Items"
+        "Label": "Weight in Pounds (2 implied decimals)"
       },
       {
         "Value": "4",
-        "Label": "4 Items"
-      },
-      {
-        "Value": "5",
-        "Label": "5 Items"
-      },
-      {
-        "Value": "6",
-        "Label": "6 Items"
-      },
-      {
-        "Value": "7",
-        "Label": "7 Items"
-      },
-      {
-        "Value": "8",
-        "Label": "8 Items"
+        "Label": "Weight in Kilograms (3 implied decimals)"
       },
       {
         "Value": "9",
-        "Label": "Weight/Volume/Quantity"
+        "Label": "Cashier Intervention Required"
       }
     ]
   },
@@ -110,14 +94,14 @@
   },
   {
     "Title": "Data Field 0",
-    "Description": "Used as a spacer or separator for additional fields.",
+    "Description": "Optional Data Field 0 (2 numeric digits): Reserved for future use by GS1 US / JICC.",
     "MinLength": 1,
     "MaxLength": 2,
     "DataType": "N"
   },
   {
     "Title": "2nd Additional Purchase Rules Code",
-    "Description": "Save Value Rules logic. e.g. Primary Item OR Second Item, Primary Item AND Second Item.",
+    "Description": "Logical rule combining Primary, 2nd, and 3rd qualifying item requirements (OR, AND, Primary AND [2nd OR 3rd], or Any Combination toward Primary threshold).",
     "MinLength": 1,
     "MaxLength": 1,
     "DataType": "N",
@@ -125,15 +109,19 @@
     "Options": [
       {
         "Value": "0",
-        "Label": "Require 2nd purchase only"
+        "Label": "Primary OR 2nd (OR 3rd)"
       },
       {
         "Value": "1",
-        "Label": "Require 2nd purchase OR Primary"
+        "Label": "Primary AND 2nd (AND 3rd)"
       },
       {
         "Value": "2",
-        "Label": "Require 2nd purchase AND Primary"
+        "Label": "Primary AND (2nd OR 3rd)"
+      },
+      {
+        "Value": "3",
+        "Label": "Any Combination Satisfies Primary Requirement"
       }
     ]
   },
@@ -154,7 +142,7 @@
   },
   {
     "Title": "2nd Purchase Requirement Code",
-    "Description": "Indicates what the 2nd Purchase Requirement means (Number of Units, Value, Weight).",
+    "Description": "Indicates the unit/type of the 2nd purchase requirement (units, cash value, weight, or cashier intervention). Codes 5\u20138 are reserved by GS1.",
     "MinLength": 1,
     "MaxLength": 1,
     "DataType": "N",
@@ -162,43 +150,27 @@
     "Options": [
       {
         "Value": "0",
-        "Label": "Specified Items"
+        "Label": "Units (Threshold Quantity)"
       },
       {
         "Value": "1",
-        "Label": "1 Item"
+        "Label": "Cash Value of Qualifying Items (2 implied decimals)"
       },
       {
         "Value": "2",
-        "Label": "2 Items"
+        "Label": "Cash Value of Total Transaction (2 implied decimals)"
       },
       {
         "Value": "3",
-        "Label": "3 Items"
+        "Label": "Weight in Pounds (2 implied decimals)"
       },
       {
         "Value": "4",
-        "Label": "4 Items"
-      },
-      {
-        "Value": "5",
-        "Label": "5 Items"
-      },
-      {
-        "Value": "6",
-        "Label": "6 Items"
-      },
-      {
-        "Value": "7",
-        "Label": "7 Items"
-      },
-      {
-        "Value": "8",
-        "Label": "8 Items"
+        "Label": "Weight in Kilograms (3 implied decimals)"
       },
       {
         "Value": "9",
-        "Label": "Weight/Volume/Quantity"
+        "Label": "Cashier Intervention Required"
       }
     ]
   },
@@ -211,7 +183,7 @@
   },
   {
     "Title": "2nd Purchase Company Prefix Length",
-    "Description": "Variable Length Indicator for the 2nd Purchase Company Prefix.",
+    "Description": "Variable Length Indicator for the 2nd Purchase Company Prefix (0\u20136 = 6\u201312 digits; 9 = Same as Primary Company Prefix).",
     "MinLength": 1,
     "MaxLength": 1,
     "DataType": "N",
@@ -219,7 +191,7 @@
   },
   {
     "Title": "2nd Purchase Company Prefix",
-    "Description": "Second GS1 Company Prefix (GCP): Optional company prefix for the second purchase requirement.",
+    "Description": "Second GS1 Company Prefix (GCP): 6\u201312 digits. Leave blank or 'N/A' to encode VLI 9 (Same as Primary Company Prefix).",
     "MinLength": 1,
     "MaxLength": 12,
     "DataType": "N"
@@ -241,7 +213,7 @@
   },
   {
     "Title": "3rd Purchase Requirement Code",
-    "Description": "Indicates what the 3rd Purchase Requirement means (Number of Units, Value, Weight).",
+    "Description": "Indicates the unit/type of the 3rd purchase requirement (units, cash value, weight, or cashier intervention). Codes 5\u20138 are reserved by GS1.",
     "MinLength": 1,
     "MaxLength": 1,
     "DataType": "N",
@@ -249,43 +221,27 @@
     "Options": [
       {
         "Value": "0",
-        "Label": "Specified Items"
+        "Label": "Units (Threshold Quantity)"
       },
       {
         "Value": "1",
-        "Label": "1 Item"
+        "Label": "Cash Value of Qualifying Items (2 implied decimals)"
       },
       {
         "Value": "2",
-        "Label": "2 Items"
+        "Label": "Cash Value of Total Transaction (2 implied decimals)"
       },
       {
         "Value": "3",
-        "Label": "3 Items"
+        "Label": "Weight in Pounds (2 implied decimals)"
       },
       {
         "Value": "4",
-        "Label": "4 Items"
-      },
-      {
-        "Value": "5",
-        "Label": "5 Items"
-      },
-      {
-        "Value": "6",
-        "Label": "6 Items"
-      },
-      {
-        "Value": "7",
-        "Label": "7 Items"
-      },
-      {
-        "Value": "8",
-        "Label": "8 Items"
+        "Label": "Weight in Kilograms (3 implied decimals)"
       },
       {
         "Value": "9",
-        "Label": "Weight/Volume/Quantity"
+        "Label": "Cashier Intervention Required"
       }
     ]
   },
@@ -298,7 +254,7 @@
   },
   {
     "Title": "3rd Purchase Company Prefix Length",
-    "Description": "Variable Length Indicator for the 3rd Purchase Company Prefix.",
+    "Description": "Variable Length Indicator for the 3rd Purchase Company Prefix (0\u20136 = 6\u201312 digits; 9 = Same as Primary Company Prefix).",
     "MinLength": 1,
     "MaxLength": 1,
     "DataType": "N",
@@ -306,7 +262,7 @@
   },
   {
     "Title": "3rd Purchase Company Prefix",
-    "Description": "Third GS1 Company Prefix (GCP): Optional company prefix for the third purchase requirement.",
+    "Description": "Third GS1 Company Prefix (GCP): 6\u201312 digits. Leave blank or 'N/A' to encode VLI 9 (Same as Primary Company Prefix).",
     "MinLength": 1,
     "MaxLength": 12,
     "DataType": "N"
@@ -338,18 +294,26 @@
     "Description": "Indicates serialization codes will be added to this DataBar. The length of that code, including check-digit, is to be specified. Length may be 6 to 15 digits.",
     "MinLength": 1,
     "MaxLength": 15,
-    "DataType": "X"
+    "DataType": "N"
+  },
+  {
+    "Title": "Retailer Company Prefix / GLN Length",
+    "Description": "Variable Length Indicator for the Retailer Company Prefix / GLN (0\u20137 = 6\u201313 digits).",
+    "MinLength": 1,
+    "MaxLength": 1,
+    "DataType": "N",
+    "IsReadOnly": true
   },
   {
     "Title": "Retailer Company Prefix / GLN",
-    "Description": "Allows a retailer\u2019s GCP or GLN to be included which will limit coupon\u2019s use to that location only.",
+    "Description": "Allows a retailer\u2019s GCP (6\u201312 digits) or GLN (13 digits) to be included which will limit coupon\u2019s use to that location only.",
     "MinLength": 1,
-    "MaxLength": 12,
+    "MaxLength": 13,
     "DataType": "N"
   },
   {
     "Title": "Save Value Code",
-    "Description": "Determines if the save value is cents off, free item, or percent off.",
+    "Description": "Determines how the Save Value is interpreted (cents off item, free item(s), percent off item, or cents off total transaction). Codes 3, 4, and 7\u20139 are reserved by GS1.",
     "MinLength": 1,
     "MaxLength": 1,
     "DataType": "N",
@@ -357,19 +321,23 @@
     "Options": [
       {
         "Value": "0",
-        "Label": "Cents Off"
+        "Label": "Cents Off Item (2 implied decimals)"
       },
       {
         "Value": "1",
-        "Label": "Free Item"
+        "Label": "One Free Item (Max Value in Cents)"
       },
       {
         "Value": "2",
-        "Label": "Percent Off"
+        "Label": "Multiple Free Items (Quantity Free)"
       },
       {
         "Value": "5",
-        "Label": "Free Item up to maximum value"
+        "Label": "Percent Off Item (Whole Percent)"
+      },
+      {
+        "Value": "6",
+        "Label": "Cents Off Total Transaction (2 implied decimals)"
       }
     ]
   },
@@ -423,7 +391,7 @@
     "Options": [
       {
         "Value": "0",
-        "Label": "Default"
+        "Label": "Allow Multiply (Default)"
       },
       {
         "Value": "1",

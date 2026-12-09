@@ -249,6 +249,193 @@ namespace SMSSearch.Tests
             clipboard.Verify(c => c.SetText(It.IsAny<string>()), Times.Never);
             dialog.Verify(d => d.ShowToast("No values to copy", "Inspector", ToastType.Info), Times.Once);
         }
+
+        [Fact]
+        public void SelectedDictionarySource_SwitchToCsvWhenMissing_CancelRevertsToPreviousMode()
+        {
+            var repoMock = new Mock<IDataRepository>();
+            var gridContext = new VirtualGridContext(repoMock.Object);
+            var dialog = new Mock<IDialogService>();
+            var config = new Mock<IConfigService>();
+            var dictMock = new Mock<IFieldDictionaryService>();
+
+            dictMock.Setup(d => d.GetSourceMode()).Returns(DictionarySourceMode.Auto);
+            dictMock.Setup(d => d.GetStatus()).Returns(new DictionaryStatus
+            {
+                IsCsvActive = false,
+                IsCsvAvailable = false
+            });
+
+            // Case 1: User declines confirmation prompt
+            dialog.Setup(d => d.ShowConfirmation(It.IsAny<string>(), It.IsAny<string>())).Returns(false);
+
+            using var vm = new ResultsViewModel(
+                gridContext,
+                new Mock<ILoggerService>().Object,
+                dialog.Object,
+                config.Object,
+                new Mock<IClipboardService>().Object,
+                new Mock<IConnectionSettingsService>().Object,
+                repoMock.Object,
+                dictMock.Object);
+
+            Assert.Equal(DictionarySourceMode.Auto, vm.SelectedDictionarySource);
+
+            vm.SelectedDictionarySource = DictionarySourceMode.Csv;
+
+            Assert.Equal(DictionarySourceMode.Auto, vm.SelectedDictionarySource);
+            dictMock.Verify(d => d.SetSourceMode(DictionarySourceMode.Csv), Times.Never);
+            dialog.Verify(d => d.OpenFileDialog(It.IsAny<string>()), Times.Never);
+
+            // Case 2: User confirms prompt, then cancels file dialog
+            dialog.Setup(d => d.ShowConfirmation(It.IsAny<string>(), It.IsAny<string>())).Returns(true);
+            dialog.Setup(d => d.OpenFileDialog(It.IsAny<string>())).Returns((string?)null);
+
+            vm.SelectedDictionarySource = DictionarySourceMode.Csv;
+
+            Assert.Equal(DictionarySourceMode.Auto, vm.SelectedDictionarySource);
+            dictMock.Verify(d => d.SetSourceMode(DictionarySourceMode.Csv), Times.Never);
+        }
+
+        [Fact]
+        public void SelectedDictionarySource_SwitchToCsvWhenMissing_ConfirmAndPickFileSavesPathAndLoadsCsv()
+        {
+            var repoMock = new Mock<IDataRepository>();
+            var gridContext = new VirtualGridContext(repoMock.Object);
+            var dialog = new Mock<IDialogService>();
+            var config = new Mock<IConfigService>();
+            var dictMock = new Mock<IFieldDictionaryService>();
+
+            var currentMode = DictionarySourceMode.Auto;
+            bool csvLoaded = false;
+
+            dictMock.Setup(d => d.GetSourceMode()).Returns(() => currentMode);
+            dictMock.Setup(d => d.SetSourceMode(It.IsAny<DictionarySourceMode>()))
+                .Callback<DictionarySourceMode>(m => currentMode = m);
+            dictMock.Setup(d => d.GetStatus()).Returns(() => csvLoaded
+                ? new DictionaryStatus
+                {
+                    IsCsvActive = true,
+                    IsCsvAvailable = true,
+                    ResolvedFieldsCsvPath = @"C:\Dict\Fields.csv",
+                    FieldCount = 123
+                }
+                : new DictionaryStatus
+                {
+                    IsCsvActive = currentMode == DictionarySourceMode.Csv,
+                    IsCsvAvailable = false,
+                    ErrorMessage = currentMode == DictionarySourceMode.Csv ? "Fields.csv not found." : null
+                });
+            dictMock.Setup(d => d.InvalidateCache()).Callback(() => csvLoaded = true);
+
+            dialog.Setup(d => d.ShowConfirmation(It.IsAny<string>(), It.IsAny<string>())).Returns(true);
+            dialog.Setup(d => d.OpenFileDialog(It.IsAny<string>())).Returns(@"C:\Dict\Fields.csv");
+
+            using var vm = new ResultsViewModel(
+                gridContext,
+                new Mock<ILoggerService>().Object,
+                dialog.Object,
+                config.Object,
+                new Mock<IClipboardService>().Object,
+                new Mock<IConnectionSettingsService>().Object,
+                repoMock.Object,
+                dictMock.Object);
+
+            vm.SelectedDictionarySource = DictionarySourceMode.Csv;
+
+            Assert.Equal(DictionarySourceMode.Csv, vm.SelectedDictionarySource);
+            Assert.True(vm.IsDictionaryCsvActive);
+            Assert.False(vm.HasDictionaryError);
+            config.Verify(c => c.SetValue(AppSettings.Sections.Connection, AppSettings.Keys.DictionaryPath, @"C:\Dict\Fields.csv"), Times.Once);
+            config.Verify(c => c.Save(), Times.Once);
+            dictMock.Verify(d => d.SetSourceMode(DictionarySourceMode.Csv), Times.Once);
+            dictMock.Verify(d => d.InvalidateCache(), Times.Once);
+            dialog.Verify(d => d.ShowToast("Loaded Fields.csv (123 fields)", "Field Dictionary", ToastType.Success), Times.Once);
+        }
+
+        [Fact]
+        public void BrowseDictionaryCsvCommand_WhenCsvMissing_RecoversAndClearsError()
+        {
+            var repoMock = new Mock<IDataRepository>();
+            var gridContext = new VirtualGridContext(repoMock.Object);
+            var dialog = new Mock<IDialogService>();
+            var config = new Mock<IConfigService>();
+            var dictMock = new Mock<IFieldDictionaryService>();
+
+            bool csvLoaded = false;
+            dictMock.Setup(d => d.GetSourceMode()).Returns(DictionarySourceMode.Csv);
+            dictMock.Setup(d => d.GetStatus()).Returns(() => csvLoaded
+                ? new DictionaryStatus
+                {
+                    IsCsvActive = true,
+                    IsCsvAvailable = true,
+                    ResolvedFieldsCsvPath = @"C:\Dict\Fields.csv",
+                    FieldCount = 50
+                }
+                : new DictionaryStatus
+                {
+                    IsCsvActive = true,
+                    IsCsvAvailable = false,
+                    ErrorMessage = "Fields.csv not found."
+                });
+            dictMock.Setup(d => d.InvalidateCache()).Callback(() => csvLoaded = true);
+
+            dialog.Setup(d => d.OpenFileDialog(It.IsAny<string>())).Returns(@"C:\Dict\Fields.csv");
+
+            using var vm = new ResultsViewModel(
+                gridContext,
+                new Mock<ILoggerService>().Object,
+                dialog.Object,
+                config.Object,
+                new Mock<IClipboardService>().Object,
+                new Mock<IConnectionSettingsService>().Object,
+                repoMock.Object,
+                dictMock.Object);
+
+            Assert.True(vm.HasDictionaryError);
+            Assert.False(vm.IsDictionaryCsvActive);
+
+            vm.BrowseDictionaryCsvCommand.Execute(null);
+
+            Assert.False(vm.HasDictionaryError);
+            Assert.True(vm.IsDictionaryCsvActive);
+            config.Verify(c => c.SetValue(AppSettings.Sections.Connection, AppSettings.Keys.DictionaryPath, @"C:\Dict\Fields.csv"), Times.Once);
+            config.Verify(c => c.Save(), Times.Once);
+        }
+
+        [Fact]
+        public void ReloadDictionaryCommand_InvalidatesCacheAndSyncsStatus()
+        {
+            var repoMock = new Mock<IDataRepository>();
+            var gridContext = new VirtualGridContext(repoMock.Object);
+            var dialog = new Mock<IDialogService>();
+            var dictMock = new Mock<IFieldDictionaryService>();
+            dictMock.Setup(d => d.GetSourceMode()).Returns(DictionarySourceMode.Auto);
+            dictMock.Setup(d => d.GetStatus()).Returns(new DictionaryStatus
+            {
+                IsCsvActive = true,
+                IsCsvAvailable = true,
+                ResolvedFieldsCsvPath = @"C:\App\Fields.csv",
+                IsAutoDetected = true,
+                FieldCount = 10
+            });
+
+            using var vm = new ResultsViewModel(
+                gridContext,
+                new Mock<ILoggerService>().Object,
+                dialog.Object,
+                new Mock<IConfigService>().Object,
+                new Mock<IClipboardService>().Object,
+                new Mock<IConnectionSettingsService>().Object,
+                repoMock.Object,
+                dictMock.Object);
+
+            vm.ReloadDictionaryCommand.Execute(null);
+
+            dictMock.Verify(d => d.InvalidateCache(), Times.Once);
+            Assert.StartsWith("Auto → ", vm.DictionaryStatusTooltip);
+            dialog.Verify(d => d.ShowToast("Field dictionary reloaded.", "Field Dictionary", ToastType.Info), Times.Once);
+        }
     }
 }
 

@@ -41,6 +41,17 @@ namespace SMS_Search.Services
             return System.Windows.MessageBox.Show(message, title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
         }
 
+        public bool? ShowYesNoCancel(string message, string title)
+        {
+            var result = System.Windows.MessageBox.Show(message, title, MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            return result switch
+            {
+                MessageBoxResult.Yes => true,
+                MessageBoxResult.No => false,
+                _ => null
+            };
+        }
+
         public string? OpenFileDialog(string filter)
         {
             var dlg = new Microsoft.Win32.OpenFileDialog { Filter = filter };

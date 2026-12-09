@@ -18,8 +18,11 @@ namespace SMS_Search.Services.Gs1
                 return result;
             }
 
-            // Remove typical FNC1 indicators if at the start
-            if (barcode.StartsWith("]C1"))
+            // Remove typical GS1 AIM Symbology Identifiers if at the start (GS1-128, DataMatrix, DataBar, QR)
+            if (barcode.StartsWith("]C1", StringComparison.Ordinal) ||
+                barcode.StartsWith("]d2", StringComparison.Ordinal) ||
+                barcode.StartsWith("]e0", StringComparison.Ordinal) ||
+                barcode.StartsWith("]Q3", StringComparison.Ordinal))
             {
                 barcode = barcode.Substring(3);
             }
@@ -43,6 +46,7 @@ namespace SMS_Search.Services.Gs1
                 // AI is typically 2 to 4 digits
                 Gs1AiDefinition? matchedDef = null;
                 int aiLength = 0;
+                bool usedParentheses = false;
 
                 // Check for explicit parenthesis around AI
                 if (barcode[index] == '(')
@@ -55,6 +59,7 @@ namespace SMS_Search.Services.Gs1
                         if (matchedDef != null)
                         {
                             aiLength = closeParenIndex - index + 1; // Include both parenthesis
+                            usedParentheses = true;
                         }
                     }
                 }
@@ -90,28 +95,55 @@ namespace SMS_Search.Services.Gs1
                 string rawValue = "";
                 if (matchedDef.IsVariableLength)
                 {
-                    // Look for Group Separator (ASCII 29) or end of string
+                    // Look for Group Separator (ASCII 29), next parenthesized AI (when parsing HRI), or end of string
                     int gsIndex = barcode.IndexOf((char)29, index);
-                    if (gsIndex >= 0)
+                    int nextParenIndex = usedParentheses ? barcode.IndexOf('(', index) : -1;
+
+                    int terminatorIndex = -1;
+                    bool advancePastTerminator = false;
+                    if (gsIndex >= 0 && nextParenIndex >= 0)
                     {
-                        // Ensure we don't exceed max length before GS
-                        int length = gsIndex - index;
+                        if (gsIndex <= nextParenIndex)
+                        {
+                            terminatorIndex = gsIndex;
+                            advancePastTerminator = true;
+                        }
+                        else
+                        {
+                            terminatorIndex = nextParenIndex;
+                            advancePastTerminator = false;
+                        }
+                    }
+                    else if (gsIndex >= 0)
+                    {
+                        terminatorIndex = gsIndex;
+                        advancePastTerminator = true;
+                    }
+                    else if (nextParenIndex >= 0)
+                    {
+                        terminatorIndex = nextParenIndex;
+                        advancePastTerminator = false;
+                    }
+
+                    if (terminatorIndex >= 0)
+                    {
+                        int length = terminatorIndex - index;
                         if (length > matchedDef.MaxLength)
                         {
                             result.IsValid = false;
                             result.ErrorMessage = $"Value for AI {matchedDef.Ai} exceeds maximum length of {matchedDef.MaxLength}.";
                             rawValue = barcode.Substring(index, Math.Min(barcode.Length - index, matchedDef.MaxLength));
-                            index += rawValue.Length; // Might miss GS but parser stops anyway
+                            index += rawValue.Length;
                         }
                         else
                         {
                             rawValue = barcode.Substring(index, length);
-                            index = gsIndex + 1; // Skip GS
+                            index = advancePastTerminator ? terminatorIndex + 1 : terminatorIndex;
                         }
                     }
                     else
                     {
-                        // No GS found, take up to MaxLength or end of string
+                        // No terminator found, take up to MaxLength or end of string
                         int length = Math.Min(barcode.Length - index, matchedDef.MaxLength);
                         rawValue = barcode.Substring(index, length);
                         index += length;
@@ -165,14 +197,26 @@ namespace SMS_Search.Services.Gs1
                     result.ErrorMessage = $"Invalid characters in AI {matchedDef.Ai}";
                 }
 
-                // Simple check digit validation for GTIN/SSCC
-                if (matchedDef.Specification.Contains("csum"))
+                // Check digit validation for fixed-prefix GTIN/SSCC/GCN/GDTI/GRAI/etc.
+                string spec = matchedDef.Specification ?? "";
+                if (spec.Contains("csum"))
                 {
-                    if (!ValidateCheckDigit(rawValue))
+                    string csumValue = rawValue;
+                    var prefixMatch = System.Text.RegularExpressions.Regex.Match(spec, @"N(\d+),csum");
+                    if (prefixMatch.Success && int.TryParse(prefixMatch.Groups[1].Value, out int prefixLen) && rawValue.Length >= prefixLen)
+                    {
+                        csumValue = rawValue.Substring(0, prefixLen);
+                    }
+
+                    if (!ValidateCheckDigit(csumValue))
                     {
                         parsedAi.IsValid = false;
                         parsedAi.ErrorMessage = "Invalid check digit.";
                         result.IsValid = false;
+                        if (string.IsNullOrEmpty(result.ErrorMessage))
+                        {
+                            result.ErrorMessage = $"Invalid check digit for AI {matchedDef.Ai}.";
+                        }
                     }
                 }
 
@@ -322,7 +366,9 @@ namespace SMS_Search.Services.Gs1
                 }
                 else if (field == "6")
                 {
-                    AddSubAi("Retailer Company Prefix / GLN", Read(ReadInt(1) + 6));
+                    int retailerVli = ReadInt(1);
+                    AddSubAi("Retailer Company Prefix / GLN Length", retailerVli.ToString());
+                    AddSubAi("Retailer Company Prefix / GLN", Read(retailerVli + 6));
                     parsedFields.Add("6");
                 }
                 else if (field == "9")
@@ -388,17 +434,18 @@ namespace SMS_Search.Services.Gs1
         private bool ValidateCheckDigit(string value)
         {
             if (string.IsNullOrEmpty(value) || value.Length < 2) return false;
+            if (!char.IsDigit(value[value.Length - 1])) return false;
 
             // GS1 Check Digit Calculation (Modulo 10)
             int sum = 0;
             string payload = value.Substring(0, value.Length - 1);
-            int checkDigit = int.Parse(value.Substring(value.Length - 1, 1));
+            int checkDigit = value[value.Length - 1] - '0';
 
             bool multiplyBy3 = true;
             for (int i = payload.Length - 1; i >= 0; i--)
             {
                 if (!char.IsDigit(payload[i])) return false;
-                int digit = int.Parse(payload[i].ToString());
+                int digit = payload[i] - '0';
                 sum += digit * (multiplyBy3 ? 3 : 1);
                 multiplyBy3 = !multiplyBy3;
             }

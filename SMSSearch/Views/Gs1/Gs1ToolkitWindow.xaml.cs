@@ -151,8 +151,17 @@ namespace SMS_Search.Views.Gs1
 
         private void HistoryItem_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
         {
+            if (e.OriginalSource is System.Windows.DependencyObject source &&
+                (FindVisualParent<System.Windows.Controls.Primitives.ButtonBase>(source) != null ||
+                 FindVisualParent<System.Windows.Controls.TextBox>(source) != null))
+            {
+                return;
+            }
+
             if (sender is System.Windows.Controls.ListBoxItem item && item.DataContext is Models.Gs1.Gs1HistoryItem historyItem)
             {
+                if (historyItem.IsEditingName) return;
+
                 if (DataContext is ViewModels.Gs1.Gs1ToolkitViewModel vm)
                 {
                     if (vm.LoadHistoryItemCommand.CanExecute(historyItem))
@@ -161,6 +170,81 @@ namespace SMS_Search.Views.Gs1
                     }
                 }
             }
+        }
+
+        private void HistoryItem_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (e.Key == System.Windows.Input.Key.F2 &&
+                sender is System.Windows.Controls.ListBoxItem item &&
+                item.DataContext is Models.Gs1.Gs1HistoryItem historyItem &&
+                !historyItem.IsEditingName &&
+                DataContext is ViewModels.Gs1.Gs1ToolkitViewModel vm)
+            {
+                vm.BeginRenameHistoryItemCommand.Execute(historyItem);
+                e.Handled = true;
+            }
+        }
+
+        private void HistoryRenameTextBox_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if (sender is System.Windows.Controls.TextBox tb && e.NewValue is true)
+            {
+                Dispatcher.BeginInvoke(new System.Action(() =>
+                {
+                    tb.Focus();
+                    tb.SelectAll();
+                }), System.Windows.Threading.DispatcherPriority.Input);
+            }
+        }
+
+        private void HistoryRenameTextBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (sender is System.Windows.Controls.TextBox tb &&
+                tb.DataContext is Models.Gs1.Gs1HistoryItem historyItem &&
+                DataContext is ViewModels.Gs1.Gs1ToolkitViewModel vm)
+            {
+                if (e.Key == System.Windows.Input.Key.Enter)
+                {
+                    vm.CommitRenameHistoryItemCommand.Execute(historyItem);
+                    e.Handled = true;
+                }
+                else if (e.Key == System.Windows.Input.Key.Escape)
+                {
+                    vm.CancelRenameHistoryItemCommand.Execute(historyItem);
+                    e.Handled = true;
+                }
+            }
+        }
+
+        private void HistoryRenameTextBox_LostFocus(object sender, RoutedEventArgs e)
+        {
+            if (sender is System.Windows.Controls.TextBox tb &&
+                tb.DataContext is Models.Gs1.Gs1HistoryItem historyItem &&
+                historyItem.IsEditingName &&
+                DataContext is ViewModels.Gs1.Gs1ToolkitViewModel vm)
+            {
+                vm.CommitRenameHistoryItemCommand.Execute(historyItem);
+            }
+        }
+
+        private void HistoryRenameClearButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is System.Windows.Controls.Button btn &&
+                btn.DataContext is Models.Gs1.Gs1HistoryItem historyItem)
+            {
+                historyItem.EditNameText = string.Empty;
+                e.Handled = true;
+            }
+        }
+
+        private static T? FindVisualParent<T>(System.Windows.DependencyObject? child) where T : System.Windows.DependencyObject
+        {
+            while (child != null)
+            {
+                if (child is T typed) return typed;
+                child = System.Windows.Media.VisualTreeHelper.GetParent(child);
+            }
+            return null;
         }
 
         private void Segment_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
@@ -205,24 +289,37 @@ namespace SMS_Search.Views.Gs1
                 if (vm.AssociatedAi != null && DataContext is ViewModels.Gs1.Gs1ToolkitViewModel mainVm)
                 {
                     mainVm.SelectedAi = vm.AssociatedAi;
-                    AisDataGrid.ScrollIntoView(vm.AssociatedAi);
 
-                    // Delay slightly to allow virtualization to generate the row if needed
-                    System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+                    const int valueColumnIndex = 3;
+                    if (AisDataGrid.Columns.Count > valueColumnIndex)
                     {
-                        var row = (System.Windows.Controls.DataGridRow)AisDataGrid.ItemContainerGenerator.ContainerFromItem(vm.AssociatedAi);
+                        var valueColumn = AisDataGrid.Columns[valueColumnIndex];
+                        var cellInfo = new System.Windows.Controls.DataGridCellInfo(vm.AssociatedAi, valueColumn);
+
+                        AisDataGrid.SelectedCells.Clear();
+                        AisDataGrid.SelectedCells.Add(cellInfo);
+                        AisDataGrid.CurrentCell = cellInfo;
+                        AisDataGrid.ScrollIntoView(vm.AssociatedAi, valueColumn);
+
+                        var row = AisDataGrid.ItemContainerGenerator.ContainerFromItem(vm.AssociatedAi) as System.Windows.Controls.DataGridRow;
+                        if (row == null)
+                        {
+                            AisDataGrid.UpdateLayout();
+                            row = AisDataGrid.ItemContainerGenerator.ContainerFromItem(vm.AssociatedAi) as System.Windows.Controls.DataGridRow;
+                        }
+
                         if (row != null)
                         {
-                            // Column 3 is "Value" column
-                            System.Windows.Controls.DataGridCell? cell = GetCell(AisDataGrid, row, 3);
-                            if (cell != null)
-                            {
-                                cell.Focus();
-                                AisDataGrid.SelectedCells.Clear();
-                                AisDataGrid.SelectedCells.Add(new System.Windows.Controls.DataGridCellInfo(cell));
-                            }
+                            System.Windows.Controls.DataGridCell? cell = GetCell(AisDataGrid, row, valueColumnIndex);
+                            cell?.Focus();
                         }
-                    }, System.Windows.Threading.DispatcherPriority.Background);
+                    }
+                    else
+                    {
+                        AisDataGrid.ScrollIntoView(vm.AssociatedAi);
+                    }
+
+                    e.Handled = true;
                 }
             }
         }
@@ -235,9 +332,10 @@ namespace SMS_Search.Views.Gs1
                 if (presenter == null) return null;
 
                 var cell = presenter.ItemContainerGenerator.ContainerFromIndex(column) as System.Windows.Controls.DataGridCell;
-                if (cell == null)
+                if (cell == null && column >= 0 && column < grid.Columns.Count)
                 {
-                    grid.ScrollIntoView(row, grid.Columns[column]);
+                    grid.ScrollIntoView(row.Item, grid.Columns[column]);
+                    grid.UpdateLayout();
                     cell = presenter.ItemContainerGenerator.ContainerFromIndex(column) as System.Windows.Controls.DataGridCell;
                 }
                 return cell;
@@ -292,6 +390,16 @@ namespace SMS_Search.Views.Gs1
             {
                 vm.IsHistoryPanelOpen = false;
             }
+        }
+
+        protected override void OnClosed(System.EventArgs e)
+        {
+            DataContextChanged -= Gs1ToolkitWindow_DataContextChanged;
+            if (DataContext is ViewModels.Gs1.Gs1ToolkitViewModel vm)
+            {
+                vm.PropertyChanged -= Vm_PropertyChanged;
+            }
+            base.OnClosed(e);
         }
     }
 }

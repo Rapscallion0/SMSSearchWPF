@@ -16,6 +16,7 @@ namespace SMS_Search.Services.Gs1
         private const string JsonLdUrl = "https://ref.gs1.org/ai/GS1_Application_Identifiers.jsonld";
         private readonly ILoggerService _logger;
         private readonly HttpClient _httpClient;
+        private readonly System.Threading.SemaphoreSlim _initLock = new(1, 1);
         private List<Gs1AiDefinition>? _cachedDefinitions;
 
         public Gs1Repository(ILoggerService logger, HttpClient httpClient)
@@ -34,59 +35,86 @@ namespace SMS_Search.Services.Gs1
         {
             try
             {
+                using var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(15));
                 _logger.LogInfo("Downloading GS1 syntax dictionary from {DictionaryUrl}...", DictionaryUrl);
-                string content = await _httpClient.GetStringAsync(DictionaryUrl);
-                var definitions = ParseDictionaryText(content);
+                string content = await _httpClient.GetStringAsync(DictionaryUrl, cts.Token).ConfigureAwait(false);
+                var definitions = await Task.Run(() => ParseDictionaryText(content)).ConfigureAwait(false);
                 _logger.LogInfo("Successfully parsed {DefinitionCount} AI definitions from the syntax dictionary.", definitions.Count);
 
                 try
                 {
                     _logger.LogInfo("Downloading GS1 JSON-LD dictionary from {JsonLdUrl}...", JsonLdUrl);
-                    string jsonLdContent = await _httpClient.GetStringAsync(JsonLdUrl);
-                    using var document = JsonDocument.Parse(jsonLdContent);
-                    if (document.RootElement.TryGetProperty("applicationIdentifiers", out var aisElement))
+                    string jsonLdContent = await _httpClient.GetStringAsync(JsonLdUrl, cts.Token).ConfigureAwait(false);
+                    await Task.Run(() =>
                     {
-                        var descriptions = new Dictionary<string, string>();
-                        foreach (var aiElement in aisElement.EnumerateArray())
+                        using var document = JsonDocument.Parse(jsonLdContent);
+                        if (document.RootElement.TryGetProperty("applicationIdentifiers", out var aisElement))
                         {
-                            if (aiElement.TryGetProperty("applicationIdentifier", out var aiCodeElement) &&
-                                aiElement.TryGetProperty("description", out var descElement))
+                            var descriptions = new Dictionary<string, string>();
+                            var titles = new Dictionary<string, string>();
+                            foreach (var aiElement in aisElement.EnumerateArray())
                             {
-                                string aiCode = aiCodeElement.GetString() ?? "";
-                                string desc = descElement.GetString() ?? "";
-                                if (!string.IsNullOrEmpty(aiCode) && !string.IsNullOrEmpty(desc))
+                                if (aiElement.TryGetProperty("applicationIdentifier", out var aiCodeElement))
                                 {
-                                    descriptions[aiCode] = desc;
+                                    string aiCode = aiCodeElement.GetString() ?? "";
+                                    if (string.IsNullOrEmpty(aiCode)) continue;
+
+                                    if (aiElement.TryGetProperty("description", out var descElement))
+                                    {
+                                        string desc = descElement.GetString() ?? "";
+                                        if (!string.IsNullOrEmpty(desc))
+                                        {
+                                            descriptions[aiCode] = desc;
+                                        }
+                                    }
+
+                                    if (aiElement.TryGetProperty("title", out var titleElement))
+                                    {
+                                        string jsonTitle = titleElement.GetString() ?? "";
+                                        if (!string.IsNullOrEmpty(jsonTitle))
+                                        {
+                                            titles[aiCode] = jsonTitle;
+                                        }
+                                    }
                                 }
                             }
-                        }
 
-                        _logger.LogInfo("Extracted {DescriptionCount} descriptions from the JSON-LD dictionary.", descriptions.Count);
+                            _logger.LogInfo("Extracted {DescriptionCount} descriptions from the JSON-LD dictionary.", descriptions.Count);
 
-                        int matchedCount = 0;
-                        foreach (var def in definitions)
-                        {
-                            if (descriptions.TryGetValue(def.Ai, out string? description))
+                            int matchedCount = 0;
+                            foreach (var def in definitions)
                             {
-                                def.Description = description;
-                                matchedCount++;
-                            }
-                        }
+                                if (descriptions.TryGetValue(def.Ai, out string? description))
+                                {
+                                    def.Description = description;
+                                    matchedCount++;
+                                }
 
-                        _logger.LogInfo("Successfully matched {MatchedCount} descriptions to the parsed AI definitions.", matchedCount);
-                    }
-                    else
-                    {
-                        _logger.LogWarning("The JSON-LD dictionary did not contain an 'applicationIdentifiers' root property.");
-                    }
+                                if ((string.IsNullOrWhiteSpace(def.Title) ||
+                                     def.Title.Equals("Unknown", StringComparison.OrdinalIgnoreCase)) &&
+                                    titles.TryGetValue(def.Ai, out string? jsonTitle))
+                                {
+                                    def.Title = jsonTitle;
+                                }
+                            }
+
+                            _logger.LogInfo("Successfully matched {MatchedCount} descriptions to the parsed AI definitions.", matchedCount);
+                        }
+                        else
+                        {
+                            _logger.LogWarning("The JSON-LD dictionary did not contain an 'applicationIdentifiers' root property.");
+                        }
+                    }).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
                     _logger.LogError("Failed to download or parse GS1 JSON-LD for descriptions. Continuing without enriched descriptions.", ex);
                 }
 
-                string json = JsonSerializer.Serialize(definitions, new JsonSerializerOptions { WriteIndented = true });
-                await File.WriteAllTextAsync(GetCachePath(), json);
+                await Task.Run(() => EnsureRequiredAis(definitions)).ConfigureAwait(false);
+
+                string json = await Task.Run(() => JsonSerializer.Serialize(definitions, new JsonSerializerOptions { WriteIndented = true })).ConfigureAwait(false);
+                await File.WriteAllTextAsync(GetCachePath(), json).ConfigureAwait(false);
 
                 _cachedDefinitions = definitions;
                 _logger.LogInfo("Successfully downloaded, parsed, and cached {DefinitionCount} AI definitions.", definitions.Count);
@@ -103,35 +131,51 @@ namespace SMS_Search.Services.Gs1
         {
             if (_cachedDefinitions != null) return _cachedDefinitions;
 
-            string cachePath = GetCachePath();
-            if (File.Exists(cachePath))
+            await _initLock.WaitAsync().ConfigureAwait(false);
+            try
             {
-                try
+                if (_cachedDefinitions != null) return _cachedDefinitions;
+
+                string cachePath = GetCachePath();
+                if (File.Exists(cachePath))
                 {
-                    string json = await File.ReadAllTextAsync(cachePath);
-                    _cachedDefinitions = JsonSerializer.Deserialize<List<Gs1AiDefinition>>(json);
-                    if (_cachedDefinitions != null && _cachedDefinitions.Count > 0)
+                    try
                     {
-                        bool hasDescriptions = _cachedDefinitions.Exists(d => !string.IsNullOrEmpty(d.Description));
-                        if (!hasDescriptions)
+                        string json = await File.ReadAllTextAsync(cachePath).ConfigureAwait(false);
+                        var loaded = await Task.Run(() =>
                         {
-                            _logger.LogInfo("Cached GS1 dictionary is missing descriptions (likely an outdated cache). Forcing a refresh.");
+                            var parsed = JsonSerializer.Deserialize<List<Gs1AiDefinition>>(json);
+                            if (parsed != null && parsed.Count > 0 && parsed.Exists(d => !string.IsNullOrEmpty(d.Description)))
+                            {
+                                EnsureRequiredAis(parsed);
+                                return parsed;
+                            }
+                            return null;
+                        }).ConfigureAwait(false);
+
+                        if (loaded != null)
+                        {
+                            _cachedDefinitions = loaded;
+                            return _cachedDefinitions;
                         }
                         else
                         {
-                            EnsureRequiredAis(_cachedDefinitions);
-                            return _cachedDefinitions;
+                            _logger.LogInfo("Cached GS1 dictionary is empty or missing descriptions (likely an outdated cache). Forcing a refresh.");
                         }
                     }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError("Failed to read cached GS1 dictionary.", ex);
+                    }
                 }
-                catch (Exception ex)
-                {
-                    _logger.LogError("Failed to read cached GS1 dictionary.", ex);
-                }
-            }
 
-            // Fallback: Download if not cached, corrupted, or outdated
-            return await DownloadAndCacheAiDefinitionsAsync();
+                // Fallback: Download if not cached, corrupted, or outdated
+                return await DownloadAndCacheAiDefinitionsAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                _initLock.Release();
+            }
         }
 
         private void EnsureRequiredAis(List<Gs1AiDefinition> defs)
@@ -166,14 +210,29 @@ namespace SMS_Search.Services.Gs1
                 _logger.LogError("Failed to load sub AI dictionary.", ex);
             }
 
-            // Ensure 8110 and 8112 Databar Coupon AIs are present
-            if (!defs.Exists(d => d.Ai == "8110"))
+            NormalizeKnownAiTitles(defs);
+        }
+
+        public static void NormalizeKnownAiTitles(List<Gs1AiDefinition> defs)
+        {
+            (string Ai, string Spec, string Title)[] knownDefaults =
             {
-                defs.Add(CreateDefinition("8110", "?", "X..70,couponcode", "", "Coupon code"));
-            }
-            if (!defs.Exists(d => d.Ai == "8112"))
+                ("8110", "X..70,couponcode", "Coupon Code"),
+                ("8112", "X..70,couponposoffer", "Paperless Coupon")
+            };
+
+            foreach (var (ai, spec, defaultTitle) in knownDefaults)
             {
-                defs.Add(CreateDefinition("8112", "?", "X..70,couponposoffer", "", "Paperless coupon format"));
+                var existing = defs.Find(d => d.Ai == ai);
+                if (existing == null)
+                {
+                    defs.Add(CreateDefinition(ai, "?", spec, "", defaultTitle));
+                }
+                else if (string.IsNullOrWhiteSpace(existing.Title) ||
+                         existing.Title.Equals("Unknown", StringComparison.OrdinalIgnoreCase))
+                {
+                    existing.Title = defaultTitle;
+                }
             }
         }
 
@@ -222,7 +281,7 @@ namespace SMS_Search.Services.Gs1
             return defs;
         }
 
-        private Gs1AiDefinition CreateDefinition(string aiCode, string flags, string spec, string attr, string title)
+        private static Gs1AiDefinition CreateDefinition(string aiCode, string flags, string spec, string attr, string title)
         {
             var def = new Gs1AiDefinition
             {

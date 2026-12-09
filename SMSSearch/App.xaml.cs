@@ -270,15 +270,14 @@ namespace SMS_Search
             var existing = Windows.OfType<Gs1ToolkitWindow>().FirstOrDefault();
             if (existing != null && existing.IsLoaded)
             {
-                if (existing.WindowState == WindowState.Minimized) existing.WindowState = WindowState.Normal;
-                existing.Activate();
+                WindowActivationHelper.BringToForeground(existing);
                 return;
             }
 
             var win = Services.GetRequiredService<Func<Gs1ToolkitWindow>>()();
             win.DataContext = Services.GetRequiredService<Func<Gs1ToolkitViewModel>>()();
             win.Show();
-            win.Activate();
+            WindowActivationHelper.BringToForeground(win);
         }
 
         private void OpenUnarchiveFromTray()
@@ -286,14 +285,13 @@ namespace SMS_Search
             var existing = Windows.OfType<UnarchiveWindow>().FirstOrDefault();
             if (existing != null && existing.IsLoaded)
             {
-                if (existing.WindowState == WindowState.Minimized) existing.WindowState = WindowState.Normal;
-                existing.Activate();
+                WindowActivationHelper.BringToForeground(existing);
                 return;
             }
 
             var win = Services.GetRequiredService<Func<UnarchiveWindow>>()();
             win.Show();
-            win.Activate();
+            WindowActivationHelper.BringToForeground(win);
         }
 
         private void OpenEncryptionUtilityFromTray()
@@ -301,15 +299,14 @@ namespace SMS_Search
             var existing = Windows.OfType<EncryptionUtilityWindow>().FirstOrDefault();
             if (existing != null && existing.IsLoaded)
             {
-                if (existing.WindowState == WindowState.Minimized) existing.WindowState = WindowState.Normal;
-                existing.Activate();
+                WindowActivationHelper.BringToForeground(existing);
                 return;
             }
 
             var win = Services.GetRequiredService<Func<EncryptionUtilityWindow>>()();
             win.DataContext = Services.GetRequiredService<Func<EncryptionUtilityViewModel>>()();
             win.Show();
-            win.Activate();
+            WindowActivationHelper.BringToForeground(win);
         }
 
         private void OpenSettingsFromTray()
@@ -317,14 +314,13 @@ namespace SMS_Search
             var existing = Windows.OfType<ModernSettingsWindow>().FirstOrDefault();
             if (existing != null && existing.IsLoaded)
             {
-                if (existing.WindowState == WindowState.Minimized) existing.WindowState = WindowState.Normal;
-                existing.Activate();
+                WindowActivationHelper.BringToForeground(existing);
                 return;
             }
 
             var win = Services.GetRequiredService<Func<ModernSettingsWindow>>()();
             win.Show();
-            win.Activate();
+            WindowActivationHelper.BringToForeground(win);
         }
 
         private void ExitFromTray()
@@ -357,17 +353,7 @@ namespace SMS_Search
             {
                 _isMinimizedToTray = false;
                 _isRunningInBackgroundOnly = false;
-                actualMainWindow.ShowInTaskbar = true;
-                if (!actualMainWindow.IsVisible)
-                {
-                    actualMainWindow.Show();
-                }
-                if (actualMainWindow.WindowState == WindowState.Minimized)
-                {
-                    actualMainWindow.WindowState = WindowState.Normal;
-                }
-                actualMainWindow.Activate();
-                actualMainWindow.Focus();
+                WindowActivationHelper.BringToForeground(actualMainWindow);
                 UpdateTrayIconVisibility();
             }
             else
@@ -391,7 +377,20 @@ namespace SMS_Search
                         Shutdown();
                     }
                 };
+
+                EventHandler? onRendered = null;
+                onRendered = (_, _) =>
+                {
+                    mainWindow.ContentRendered -= onRendered;
+                    if (!mainWindow.IsActive)
+                    {
+                        WindowActivationHelper.BringToForeground(mainWindow);
+                    }
+                };
+                mainWindow.ContentRendered += onRendered;
+
                 mainWindow.Show();
+                WindowActivationHelper.BringToForeground(mainWindow);
                 UpdateTrayIconVisibility();
 
                 // Update Check

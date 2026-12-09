@@ -18,7 +18,7 @@
             <AdornedElementPlaceholder/>
         </ControlTemplate>
 
-        <Style x:Key="ModifiableTextBoxStyle" TargetType="TextBox">
+        <Style x:Key="ModifiableTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="Validation.ErrorTemplate" Value="{StaticResource ErrorTemplate}"/>
             <Setter Property="ToolTip" Value="Press Enter to apply, Esc to revert, or click away to save"/>
@@ -34,7 +34,7 @@
             </Style.Triggers>
         </Style>
 
-        <Style x:Key="ModifiableRawBarcodeTextBoxStyle" TargetType="TextBox">
+        <Style x:Key="ModifiableRawBarcodeTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
             <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
 
@@ -58,7 +58,7 @@
                      IsReadOnly="True" Foreground="{DynamicResource SecondaryTextBrush}"
                      BorderThickness="0" Background="{DynamicResource SurfaceAltBrush}" VerticalContentAlignment="Center" Padding="2,0">
                 <TextBox.Style>
-                    <Style TargetType="TextBox">
+                    <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding IsAnimatingUpdate}" Value="True">
                                 <DataTrigger.EnterActions>
@@ -83,6 +83,7 @@
 
         <DataTemplate x:Key="ValueCheckBoxTemplate">
             <CheckBox IsChecked="{Binding BoolValue, UpdateSourceTrigger=PropertyChanged}"
+                      Content="{Binding OptionDisplayText}"
                       HorizontalAlignment="Left" VerticalAlignment="Center" Margin="5,0"/>
         </DataTemplate>
 
@@ -90,10 +91,10 @@
             <ComboBox ItemsSource="{Binding Options}"
                       SelectedValue="{Binding DraftValue, UpdateSourceTrigger=PropertyChanged}"
                       SelectedValuePath="Value"
-                      DisplayMemberPath="Label"
+                      DisplayMemberPath="DisplayText"
                       BorderThickness="0" Background="Transparent" Margin="0,0,0,0">
                 <ComboBox.Style>
-                    <Style TargetType="ComboBox">
+                    <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
                         <Style.Triggers>
                             <Trigger Property="Validation.HasError" Value="True">
                                 <Setter Property="Effect">
@@ -266,10 +267,10 @@
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="Bd" Property="Background" Value="#E0E0E0"/>
+                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
                                         </Trigger>
                                         <Trigger Property="IsPressed" Value="True">
-                                            <Setter TargetName="Bd" Property="Background" Value="#D0D0D0"/>
+                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlPressedBrush}"/>
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -298,17 +299,17 @@
                     </ComboBox>
                     <Button Command="{Binding AddAiCommand}" Content="Add AI" Width="60" Margin="0,0,10,0"
                             Visibility="{Binding IsAddAiVisible, Converter={StaticResource BoolToVis}}"/>
-                        <Button Command="{Binding ClearValuesCommand}" Content="Clear Values" Width="80"/>
+                        <Button Command="{Binding ClearValuesCommand}" Content="Clear Values" Width="86"/>
                     </StackPanel>
                 </StackPanel>
 
-                <DataGrid x:Name="AisDataGrid" ItemsSource="{Binding ParsedAis}" SelectedItem="{Binding SelectedAi}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserResizeRows="False" SelectionMode="Single" SelectionUnit="Cell" SelectedCellsChanged="AisDataGrid_SelectedCellsChanged">
+                <DataGrid x:Name="AisDataGrid" ItemsSource="{Binding ParsedAis}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserResizeRows="False" SelectionMode="Single" SelectionUnit="Cell" SelectedCellsChanged="AisDataGrid_SelectedCellsChanged">
                     <DataGrid.RowStyle>
-                        <Style TargetType="DataGridRow">
+                        <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsHovered}" Value="True">
                                     <Setter Property="Panel.ZIndex" Value="1"/>
-                                    <Setter Property="Background" Value="White"/>
+                                    <Setter Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
                                     <Setter Property="Effect">
                                         <Setter.Value>
                                             <DropShadowEffect Color="#008000" BlurRadius="10" ShadowDepth="0" Opacity="0.5"/>
@@ -322,9 +323,9 @@
                         <Style TargetType="DataGridCell">
                             <Style.Triggers>
                                 <Trigger Property="IsSelected" Value="True">
-                                    <Setter Property="Foreground" Value="Black" />
-                                    <Setter Property="Background" Value="#CCE8FF" />
-                                    <Setter Property="BorderBrush" Value="#99D1FF" />
+                                    <Setter Property="Foreground" Value="{DynamicResource GridSelectionTextBrush}" />
+                                    <Setter Property="Background" Value="{DynamicResource GridSelectionBrush}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource GridSelectionBorderBrush}" />
                                 </Trigger>
                             </Style.Triggers>
                         </Style>
@@ -536,6 +537,7 @@
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
 
                                 <!-- Expand/Collapse Toggle -->
@@ -545,10 +547,41 @@
 
                                 <TextBlock Grid.Column="1" Text="History" FontWeight="SemiBold" VerticalAlignment="Center" Margin="5,0,0,0" Foreground="#607D8B"/>
 
+                                <!-- Favorites Only Filter Toggle -->
+                                <ToggleButton Grid.Column="2"
+                                              IsChecked="{Binding ShowFavoritesOnly, Mode=TwoWay}"
+                                              Width="24" Height="24"
+                                              Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,2,0">
+                                    <ToggleButton.Style>
+                                        <Style TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
+                                            <Setter Property="ToolTip" Value="Show Favorites Only"/>
+                                            <Style.Triggers>
+                                                <Trigger Property="IsChecked" Value="True">
+                                                    <Setter Property="ToolTip" Value="Showing Favorites Only (click to show all)"/>
+                                                </Trigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ToggleButton.Style>
+                                    <TextBlock FontSize="14" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="☆"/>
+                                                <Setter Property="Foreground" Value="#607D8B"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding ShowFavoritesOnly}" Value="True">
+                                                        <Setter Property="Text" Value="★"/>
+                                                        <Setter Property="Foreground" Value="#F5B301"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </ToggleButton>
+
                                 <!-- Pinned Toggle -->
-                                <Button Grid.Column="2" Command="{Binding ToggleHistoryPanelPinnedCommand}" Width="24" Height="24" Background="Transparent" BorderThickness="0" Foreground="#607D8B">
+                                <Button Grid.Column="3" Command="{Binding ToggleHistoryPanelPinnedCommand}" Width="24" Height="24" Background="Transparent" BorderThickness="0" Foreground="#607D8B">
                                     <Button.Style>
-                                        <Style TargetType="Button">
+                                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
                                             <Setter Property="ToolTip" Value="Unpinned" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsHistoryPanelPinned}" Value="True">
@@ -586,38 +619,186 @@
                                 </Button>
                             </Grid>
 
-                            <Border BorderBrush="Gray" BorderThickness="1" CornerRadius="2">
-                                <ListBox ItemsSource="{Binding History}" BorderThickness="0">
-                    <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem">
-                            <Setter Property="Tag" Value="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListBox}}" />
-                            <EventSetter Event="MouseDoubleClick" Handler="HistoryItem_MouseDoubleClick"/>
-                            <Setter Property="ContextMenu">
-                                <Setter.Value>
-                                    <ContextMenu>
-                                        <MenuItem Header="Load"
-                                                  Command="{Binding PlacementTarget.Tag.LoadHistoryItemCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                                  CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                                        <Separator/>
-                                        <MenuItem Header="Delete"
-                                                  Command="{Binding PlacementTarget.Tag.DeleteHistoryItemCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                                  CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                                        <MenuItem Header="Clear All"
-                                                  Command="{Binding PlacementTarget.Tag.ClearHistoryCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                                    </ContextMenu>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
-                    </ListBox.ItemContainerStyle>
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
-                            <StackPanel Margin="2">
-                                <TextBlock Text="{Binding DetectedType}" FontWeight="Bold"/>
-                                <TextBlock Text="{Binding FormattedValue}" Foreground="Gray" FontSize="11"/>
-                            </StackPanel>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
+                            <Border BorderBrush="{DynamicResource BorderBrushKey}" BorderThickness="1" CornerRadius="2">
+                                <Grid>
+                                    <ListBox ItemsSource="{Binding FilteredHistory}" BorderThickness="0" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                        <ListBox.ItemContainerStyle>
+                                            <Style TargetType="ListBoxItem">
+                                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                                <Setter Property="Tag" Value="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListBox}}" />
+                                                <EventSetter Event="MouseDoubleClick" Handler="HistoryItem_MouseDoubleClick"/>
+                                                <EventSetter Event="KeyDown" Handler="HistoryItem_KeyDown"/>
+                                                <Setter Property="ContextMenu">
+                                                    <Setter.Value>
+                                                        <ContextMenu>
+                                                            <MenuItem Header="Load"
+                                                                      Command="{Binding PlacementTarget.Tag.LoadHistoryItemCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                      CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                                            <MenuItem Command="{Binding PlacementTarget.Tag.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                      CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                                                <MenuItem.Style>
+                                                                    <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                                                        <Setter Property="Header" Value="Add to Favorites"/>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding PlacementTarget.DataContext.IsFavorite, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Value="True">
+                                                                                <Setter Property="Header" Value="Remove from Favorites"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </MenuItem.Style>
+                                                            </MenuItem>
+                                                            <MenuItem Header="Rename"
+                                                                      InputGestureText="F2"
+                                                                      Command="{Binding PlacementTarget.Tag.BeginRenameHistoryItemCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                      CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                                            <Separator/>
+                                                            <MenuItem Header="Delete"
+                                                                      Command="{Binding PlacementTarget.Tag.DeleteHistoryItemCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                      CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                                            <MenuItem Header="Clear All"
+                                                                      Command="{Binding PlacementTarget.Tag.ClearHistoryCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                                        </ContextMenu>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Style>
+                                        </ListBox.ItemContainerStyle>
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="2">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <!-- Favorite Star Button -->
+                                                    <Button Grid.Column="0"
+                                                            Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                            CommandParameter="{Binding}"
+                                                            Width="22" Height="22" Background="Transparent" BorderThickness="0" Padding="0"
+                                                            VerticalAlignment="Center" Margin="0,0,4,0">
+                                                        <Button.Style>
+                                                            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                                                <Setter Property="ToolTip" Value="Add to Favorites"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsFavorite}" Value="True">
+                                                                        <Setter Property="ToolTip" Value="Remove from Favorites"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Button.Style>
+                                                        <TextBlock FontSize="14" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Text" Value="☆"/>
+                                                                    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsFavorite}" Value="True">
+                                                                            <Setter Property="Text" Value="★"/>
+                                                                            <Setter Property="Foreground" Value="#F5B301"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                    </Button>
+
+                                                    <!-- Display / Inline Rename Area -->
+                                                    <Grid Grid.Column="1" VerticalAlignment="Center">
+                                                        <StackPanel>
+                                                            <StackPanel.Style>
+                                                                <Style TargetType="StackPanel">
+                                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsEditingName}" Value="True">
+                                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </StackPanel.Style>
+                                                            <TextBlock Text="{Binding DisplayTitle}" FontWeight="Bold" TextTrimming="CharacterEllipsis" ToolTip="{Binding DisplayTitle}"/>
+                                                            <TextBlock Text="{Binding DetectedType}" FontSize="10"
+                                                                       Foreground="{DynamicResource SecondaryTextBrush}"
+                                                                       Visibility="{Binding HasCustomName, Converter={StaticResource BoolToVis}}"/>
+                                                            <TextBlock Text="{Binding FormattedValue}"
+                                                                       Foreground="{DynamicResource SecondaryTextBrush}"
+                                                                       FontSize="11" TextTrimming="CharacterEllipsis"
+                                                                       ToolTip="{Binding FormattedValue}"/>
+                                                        </StackPanel>
+
+                                                        <Grid Visibility="{Binding IsEditingName, Converter={StaticResource BoolToVis}}">
+                                                            <TextBox Text="{Binding EditNameText, UpdateSourceTrigger=PropertyChanged}"
+                                                                     FontSize="12" Padding="3,1,20,1" VerticalAlignment="Center"
+                                                                     IsVisibleChanged="HistoryRenameTextBox_IsVisibleChanged"
+                                                                     KeyDown="HistoryRenameTextBox_KeyDown"
+                                                                     LostFocus="HistoryRenameTextBox_LostFocus"/>
+                                                            <Button HorizontalAlignment="Right"
+                                                                    VerticalAlignment="Center"
+                                                                    Margin="0,0,2,0"
+                                                                    Padding="2"
+                                                                    Width="16" Height="16"
+                                                                    BorderThickness="0"
+                                                                    Background="Transparent"
+                                                                    Focusable="False"
+                                                                    ToolTip="Clear Text"
+                                                                    Click="HistoryRenameClearButton_Click">
+                                                                <Button.Style>
+                                                                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding EditNameText}" Value="">
+                                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding EditNameText}" Value="{x:Null}">
+                                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Button.Style>
+                                                                <Control Template="{StaticResource Icon_Clear}" />
+                                                            </Button>
+                                                        </Grid>
+                                                    </Grid>
+
+                                                    <!-- Inline Rename Pencil Button -->
+                                                    <Button Grid.Column="2"
+                                                            Command="{Binding DataContext.BeginRenameHistoryItemCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                            CommandParameter="{Binding}"
+                                                            Width="22" Height="22" Background="Transparent" BorderThickness="0" Padding="2"
+                                                            VerticalAlignment="Center" Margin="4,0,0,0" ToolTip="Rename (F2)">
+                                                        <Button.Style>
+                                                            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                                                <Setter Property="Opacity" Value="0"/>
+                                                                <Setter Property="IsHitTestVisible" Value="False"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                                        <Setter Property="Opacity" Value="1"/>
+                                                                        <Setter Property="IsHitTestVisible" Value="True"/>
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                                        <Setter Property="Opacity" Value="1"/>
+                                                                        <Setter Property="IsHitTestVisible" Value="True"/>
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsEditingName}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Button.Style>
+                                                        <Control Template="{StaticResource Icon_Edit}" Width="14" Height="14"/>
+                                                    </Button>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+
+                                    <TextBlock Text="No favorited items yet."
+                                               Foreground="{DynamicResource SecondaryTextBrush}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"
+                                               IsHitTestVisible="False"
+                                               Visibility="{Binding IsFilteredHistoryEmpty, Converter={StaticResource BoolToVis}}"/>
+                                </Grid>
                             </Border>
                         </DockPanel>
                     </Grid>

@@ -70,6 +70,9 @@ namespace SMS_Search.ViewModels
             _gridContext.PageLoaded += OnPageLoaded;
             _gridContext.LoadError += OnLoadError;
             _fieldDictionaryService.DictionaryChanged += OnDictionaryChanged;
+
+            BrowseDictionaryCsvCommand = new RelayCommand(BrowseDictionaryCsv);
+            ReloadDictionaryCommand = new RelayCommand(ReloadDictionary);
             SyncDictionaryState();
 
             ExportCsvCommand = new AsyncRelayCommand(ExportCsvAsync);
@@ -148,21 +151,116 @@ namespace SMS_Search.ViewModels
 
         public IEnumerable<DictionarySourceMode> DictionarySourceModes => Enum.GetValues<DictionarySourceMode>();
 
+        private DictionarySourceMode _previousDictionarySource;
+
         [ObservableProperty]
         private DictionarySourceMode _selectedDictionarySource;
 
         [ObservableProperty]
         private string _dictionaryStatusTooltip = string.Empty;
 
+        [ObservableProperty]
+        private bool _hasDictionaryError;
+
+        [ObservableProperty]
+        private bool _isDictionaryCsvActive;
+
+        public IRelayCommand BrowseDictionaryCsvCommand { get; }
+        public IRelayCommand ReloadDictionaryCommand { get; }
+
         partial void OnSelectedDictionarySourceChanged(DictionarySourceMode value)
         {
             if (_isSyncingDictionaryMode) return;
+
+            if (value == DictionarySourceMode.Csv)
+            {
+                var status = _fieldDictionaryService.GetStatus();
+                if (!status.IsCsvAvailable)
+                {
+                    bool wantsBrowse = _dialogService.ShowConfirmation(
+                        "Fields.csv was not found. Would you like to browse for Fields.csv now?",
+                        "Fields.csv Not Found");
+
+                    if (wantsBrowse)
+                    {
+                        string? selectedPath = _dialogService.OpenFileDialog("CSV Files (*.csv)|*.csv|All Files (*.*)|*.*");
+                        if (!string.IsNullOrWhiteSpace(selectedPath))
+                        {
+                            ApplySelectedCsvPath(selectedPath, switchModeToCsv: true);
+                            return;
+                        }
+                    }
+
+                    // Revert back to the previous mode if user canceled browsing
+                    _isSyncingDictionaryMode = true;
+                    try
+                    {
+                        SelectedDictionarySource = _previousDictionarySource;
+                    }
+                    finally
+                    {
+                        _isSyncingDictionaryMode = false;
+                    }
+
+                    System.Windows.Application.Current?.Dispatcher?.BeginInvoke(
+                        new Action(() => OnPropertyChanged(nameof(SelectedDictionarySource))));
+                    return;
+                }
+            }
+
             _fieldDictionaryService.SetSourceMode(value);
             SyncDictionaryState();
             if (_lastSchema != null)
             {
                 _ = UpdateHeadersAsync();
             }
+        }
+
+        private void BrowseDictionaryCsv()
+        {
+            string? selectedPath = _dialogService.OpenFileDialog("CSV Files (*.csv)|*.csv|All Files (*.*)|*.*");
+            if (!string.IsNullOrWhiteSpace(selectedPath))
+            {
+                ApplySelectedCsvPath(selectedPath, switchModeToCsv: false);
+            }
+        }
+
+        private void ApplySelectedCsvPath(string selectedPath, bool switchModeToCsv)
+        {
+            _configService.SetValue(AppSettings.Sections.Connection, AppSettings.Keys.DictionaryPath, selectedPath);
+            _configService.Save();
+            if (switchModeToCsv)
+            {
+                _fieldDictionaryService.SetSourceMode(DictionarySourceMode.Csv);
+            }
+            _fieldDictionaryService.InvalidateCache();
+            SyncDictionaryState();
+
+            var status = _fieldDictionaryService.GetStatus();
+            if (status.IsCsvAvailable)
+            {
+                _dialogService.ShowToast($"Loaded Fields.csv ({status.FieldCount} fields)", "Field Dictionary", SMS_Search.Views.ToastType.Success);
+            }
+            else if (!string.IsNullOrEmpty(status.ErrorMessage))
+            {
+                _dialogService.ShowWarning(status.ErrorMessage, "Field Dictionary");
+            }
+
+            if (_lastSchema != null)
+            {
+                _ = UpdateHeadersAsync();
+            }
+        }
+
+        private void ReloadDictionary()
+        {
+            _fieldDictionaryService.InvalidateCache();
+            SyncDictionaryState();
+            if (_lastSchema != null)
+            {
+                _ = UpdateHeadersAsync();
+            }
+            _dialogService.ShowToast("Field dictionary reloaded.", "Field Dictionary", SMS_Search.Views.ToastType.Info);
         }
 
         private void OnDictionaryChanged(object? sender, EventArgs e)
@@ -180,7 +278,14 @@ namespace SMS_Search.ViewModels
             try
             {
                 SelectedDictionarySource = _fieldDictionaryService.GetSourceMode();
+                _previousDictionarySource = SelectedDictionarySource;
                 var status = _fieldDictionaryService.GetStatus();
+                bool isAuto = SelectedDictionarySource == DictionarySourceMode.Auto;
+                string prefix = isAuto ? "Auto → " : string.Empty;
+
+                IsDictionaryCsvActive = status.IsCsvActive && status.IsCsvAvailable;
+                HasDictionaryError = status.IsCsvActive && !string.IsNullOrEmpty(status.ErrorMessage);
+
                 if (status.IsCsvActive)
                 {
                     if (!string.IsNullOrEmpty(status.ErrorMessage))
@@ -192,12 +297,12 @@ namespace SMS_Search.ViewModels
                         string pathInfo = status.IsAutoDetected
                             ? $"Auto-detected: {status.ResolvedFieldsCsvPath}"
                             : $"Path: {status.ResolvedFieldsCsvPath}";
-                        DictionaryStatusTooltip = $"{pathInfo} ({status.FieldCount} fields, Fields2: {(status.HasFields2Csv ? "Yes" : "No")}, Fields.es: {(status.HasFieldsEs ? "Yes" : "No")})";
+                        DictionaryStatusTooltip = $"{prefix}{pathInfo} ({status.FieldCount} fields, Fields2: {(status.HasFields2Csv ? "Yes" : "No")}, Fields.es: {(status.HasFieldsEs ? "Yes" : "No")})";
                     }
                 }
                 else
                 {
-                    DictionaryStatusTooltip = "Using database RB_FIELDS / RB_TABLES";
+                    DictionaryStatusTooltip = $"{prefix}Using database RB_FIELDS / RB_TABLES";
                 }
             }
             finally

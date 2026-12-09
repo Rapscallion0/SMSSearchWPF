@@ -79,8 +79,13 @@ namespace SMS_Search.Services.Gs1
                     string text = System.Windows.Clipboard.GetText();
                     if (string.IsNullOrWhiteSpace(text) || text == _lastClipboardText) return;
 
-                    // Simple heuristic for GS1 codes: starts with ]C1 or looks like (01)
-                    if (text.StartsWith("]C1") || (text.StartsWith("(01)") && text.Length > 10) || (text.StartsWith("(00)") && text.Length > 10))
+                    // Simple heuristic for GS1 codes: starts with GS1 AIM prefix or looks like (01)/(00)
+                    if (text.StartsWith("]C1", StringComparison.Ordinal) ||
+                        text.StartsWith("]d2", StringComparison.Ordinal) ||
+                        text.StartsWith("]e0", StringComparison.Ordinal) ||
+                        text.StartsWith("]Q3", StringComparison.Ordinal) ||
+                        (text.StartsWith("(01)", StringComparison.Ordinal) && text.Length > 10) ||
+                        (text.StartsWith("(00)", StringComparison.Ordinal) && text.Length > 10))
                     {
                         _lastClipboardText = text;
                         System.Windows.Application.Current.Dispatcher.BeginInvoke(new Action(() =>

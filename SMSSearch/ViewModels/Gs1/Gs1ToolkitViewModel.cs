@@ -218,73 +218,79 @@ namespace SMS_Search.ViewModels.Gs1
                 _isClearingValues = false;
             }
 
+            foreach (var existing in ParsedAis)
+            {
+                existing.PropertyChanged -= OnParsedAiPropertyChanged;
+            }
             ParsedAis.Clear();
+
             if (value == "GS1 Databar Coupon")
             {
                 var def = AvailableDefinitions.FirstOrDefault(d => d.Ai == "8110");
                 if (def != null)
                 {
-                    AddEmptyAi(def, true);
-                    AddEmptySubAi("Primary Company Prefix", true);
-                    AddEmptySubAi("Offer Code", true);
-                    AddEmptySubAi("Save Value", true);
-                    AddEmptySubAi("Primary Purchase Requirement", true);
-                    AddEmptySubAi("Primary Purchase Requirement Code", true);
-                    AddEmptySubAi("Primary Purchase Family Code", true);
+                    AddEmptyAi(def, true, rebuildSegments: false);
+                    AddEmptySubAi("Primary Company Prefix", true, rebuildSegments: false);
+                    AddEmptySubAi("Offer Code", true, rebuildSegments: false);
+                    AddEmptySubAi("Save Value", true, rebuildSegments: false);
+                    AddEmptySubAi("Primary Purchase Requirement", true, rebuildSegments: false);
+                    AddEmptySubAi("Primary Purchase Requirement Code", true, rebuildSegments: false);
+                    AddEmptySubAi("Primary Purchase Family Code", true, rebuildSegments: false);
 
-                    AddEmptySubAi("Data Field 0", false);
-                    AddEmptySubAi("2nd Additional Purchase Rules Code", false);
-                    AddEmptySubAi("2nd Purchase Requirement", false);
-                    AddEmptySubAi("2nd Purchase Requirement Code", false);
-                    AddEmptySubAi("2nd Purchase Family Code", false);
-                    AddEmptySubAi("2nd Purchase Company Prefix", false);
+                    AddEmptySubAi("Data Field 0", false, rebuildSegments: false);
+                    AddEmptySubAi("2nd Additional Purchase Rules Code", false, rebuildSegments: false);
+                    AddEmptySubAi("2nd Purchase Requirement", false, rebuildSegments: false);
+                    AddEmptySubAi("2nd Purchase Requirement Code", false, rebuildSegments: false);
+                    AddEmptySubAi("2nd Purchase Family Code", false, rebuildSegments: false);
+                    AddEmptySubAi("2nd Purchase Company Prefix", false, rebuildSegments: false);
 
-                    AddEmptySubAi("3rd Purchase Requirement", false);
-                    AddEmptySubAi("3rd Purchase Requirement Code", false);
-                    AddEmptySubAi("3rd Purchase Family Code", false);
-                    AddEmptySubAi("3rd Purchase Company Prefix", false);
+                    AddEmptySubAi("3rd Purchase Requirement", false, rebuildSegments: false);
+                    AddEmptySubAi("3rd Purchase Requirement Code", false, rebuildSegments: false);
+                    AddEmptySubAi("3rd Purchase Family Code", false, rebuildSegments: false);
+                    AddEmptySubAi("3rd Purchase Company Prefix", false, rebuildSegments: false);
 
-                    AddEmptySubAi("Expiration Date", false);
-                    AddEmptySubAi("Start Date", false);
-                    AddEmptySubAi("Serial Number", false);
-                    AddEmptySubAi("Retailer Company Prefix / GLN", false);
+                    AddEmptySubAi("Expiration Date", false, rebuildSegments: false);
+                    AddEmptySubAi("Start Date", false, rebuildSegments: false);
+                    AddEmptySubAi("Serial Number", false, rebuildSegments: false);
+                    AddEmptySubAi("Retailer Company Prefix / GLN", false, rebuildSegments: false);
 
-                    AddEmptySubAi("Save Value Code", false);
-                    AddEmptySubAi("Applies to Which Item", false);
-                    AddEmptySubAi("Store Coupon", false);
-                    AddEmptySubAi("Don't Multiply Flag", false);
+                    AddEmptySubAi("Save Value Code", false, rebuildSegments: false);
+                    AddEmptySubAi("Applies to Which Item", false, rebuildSegments: false);
+                    AddEmptySubAi("Store Coupon", false, rebuildSegments: false);
+                    AddEmptySubAi("Don't Multiply Flag", false, rebuildSegments: false);
                 }
             }
             else if (value == "SSCC-18")
             {
                 var def = AvailableDefinitions.FirstOrDefault(d => d.Ai == "00");
-                if (def != null) AddEmptyAi(def, true);
+                if (def != null) AddEmptyAi(def, true, rebuildSegments: false);
             }
             else if (value == "GTIN-14")
             {
                 var def = AvailableDefinitions.FirstOrDefault(d => d.Ai == "01");
-                if (def != null) AddEmptyAi(def, true);
+                if (def != null) AddEmptyAi(def, true, rebuildSegments: false);
             }
             else if (value == "GS1-128 (GTIN + Attributes)")
             {
                 var def01 = AvailableDefinitions.FirstOrDefault(d => d.Ai == "01");
-                if (def01 != null) AddEmptyAi(def01, true);
+                if (def01 != null) AddEmptyAi(def01, true, rebuildSegments: false);
 
                 var def10 = AvailableDefinitions.FirstOrDefault(d => d.Ai == "10");
-                if (def10 != null) AddEmptyAi(def10, false);
+                if (def10 != null) AddEmptyAi(def10, false, rebuildSegments: false);
 
                 var def21 = AvailableDefinitions.FirstOrDefault(d => d.Ai == "21");
-                if (def21 != null) AddEmptyAi(def21, false);
+                if (def21 != null) AddEmptyAi(def21, false, rebuildSegments: false);
             }
 
             DetectedType = value;
-            RawBarcode = ""; // Clear raw string when using template
+            RebuildSegments();
         }
 
         public ObservableCollection<Gs1ParsedAiViewModel> ParsedAis { get; } = new ObservableCollection<Gs1ParsedAiViewModel>();
         public ObservableCollection<Gs1AiDefinition> AvailableDefinitions { get; } = new ObservableCollection<Gs1AiDefinition>();
         public ObservableCollection<Gs1AiDefinition> FilteredDefinitions { get; } = new ObservableCollection<Gs1AiDefinition>();
         public ObservableCollection<Gs1HistoryItem> History { get; } = new ObservableCollection<Gs1HistoryItem>();
+        public ObservableCollection<Gs1HistoryItem> FilteredHistory { get; } = new ObservableCollection<Gs1HistoryItem>();
 
         [ObservableProperty]
         private Gs1AiDefinition? _selectedDefinitionToAdd;
@@ -298,20 +304,37 @@ namespace SMS_Search.ViewModels.Gs1
         [ObservableProperty]
         private double _historyPanelWidth;
 
+        [ObservableProperty]
+        private bool _showFavoritesOnly;
+
+        [ObservableProperty]
+        private bool _isFilteredHistoryEmpty;
+
+        partial void OnShowFavoritesOnlyChanged(bool value)
+        {
+            RefreshHistoryView();
+            if (_isLoadingSettings) return;
+            _stateService.SetValue(AppSettings.Sections.Gs1, "HISTORY_SHOW_FAVORITES_ONLY", value.ToString());
+            _stateService.Save();
+        }
+
         partial void OnIsHistoryPanelOpenChanged(bool value)
         {
+            if (_isLoadingSettings) return;
             _stateService.SetValue(AppSettings.Sections.Gs1, "HISTORY_PANEL_OPEN", value.ToString());
             _stateService.Save();
         }
 
         partial void OnIsHistoryPanelPinnedChanged(bool value)
         {
+            if (_isLoadingSettings) return;
             _stateService.SetValue(AppSettings.Sections.Gs1, "HISTORY_PANEL_PINNED", value.ToString());
             _stateService.Save();
         }
 
         partial void OnHistoryPanelWidthChanged(double value)
         {
+            if (_isLoadingSettings) return;
             if (value >= 200)
             {
                 _stateService.SetValue(AppSettings.Sections.Gs1, "HISTORY_PANEL_WIDTH", value.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -357,33 +380,52 @@ namespace SMS_Search.ViewModels.Gs1
             _ = InitializeAsync();
         }
 
+        private bool _isLoadingSettings;
+
         private void LoadPanelSettings()
         {
-            if (bool.TryParse(_stateService.GetValue(AppSettings.Sections.Gs1, "HISTORY_PANEL_OPEN"), out bool isOpen))
+            _isLoadingSettings = true;
+            try
             {
-                IsHistoryPanelOpen = isOpen;
-            }
-            else
-            {
-                IsHistoryPanelOpen = true; // default
-            }
+                if (bool.TryParse(_stateService.GetValue(AppSettings.Sections.Gs1, "HISTORY_PANEL_OPEN"), out bool isOpen))
+                {
+                    IsHistoryPanelOpen = isOpen;
+                }
+                else
+                {
+                    IsHistoryPanelOpen = true; // default
+                }
 
-            if (bool.TryParse(_stateService.GetValue(AppSettings.Sections.Gs1, "HISTORY_PANEL_PINNED"), out bool isPinned))
-            {
-                IsHistoryPanelPinned = isPinned;
-            }
-            else
-            {
-                IsHistoryPanelPinned = true; // default
-            }
+                if (bool.TryParse(_stateService.GetValue(AppSettings.Sections.Gs1, "HISTORY_PANEL_PINNED"), out bool isPinned))
+                {
+                    IsHistoryPanelPinned = isPinned;
+                }
+                else
+                {
+                    IsHistoryPanelPinned = true; // default
+                }
 
-            if (double.TryParse(_stateService.GetValue(AppSettings.Sections.Gs1, "HISTORY_PANEL_WIDTH"), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out double width) && width >= 200)
-            {
-                HistoryPanelWidth = width;
+                if (double.TryParse(_stateService.GetValue(AppSettings.Sections.Gs1, "HISTORY_PANEL_WIDTH"), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out double width) && width >= 200)
+                {
+                    HistoryPanelWidth = width;
+                }
+                else
+                {
+                    HistoryPanelWidth = 300; // default
+                }
+
+                if (bool.TryParse(_stateService.GetValue(AppSettings.Sections.Gs1, "HISTORY_SHOW_FAVORITES_ONLY"), out bool showFavOnly))
+                {
+                    ShowFavoritesOnly = showFavOnly;
+                }
+                else
+                {
+                    ShowFavoritesOnly = false;
+                }
             }
-            else
+            finally
             {
-                HistoryPanelWidth = 300; // default
+                _isLoadingSettings = false;
             }
         }
 
@@ -395,6 +437,10 @@ namespace SMS_Search.ViewModels.Gs1
                 await LoadHistoryAsync();
 
                 var defs = await _repository.GetAiDefinitionsAsync();
+                if (AvailableDefinitions.Count > 0)
+                {
+                    AvailableDefinitions.Clear();
+                }
                 foreach (var def in defs)
                 {
                     AvailableDefinitions.Add(def);
@@ -601,71 +647,76 @@ namespace SMS_Search.ViewModels.Gs1
 
         private void UpdateDatabarCouponFromSubAis()
         {
+            if (_isUpdatingFromSubAi) return;
+
             var mainAi = ParsedAis.FirstOrDefault(a => a.Ai == "8110" || a.Ai == "8112");
             if (mainAi == null) return;
-
-            // Recalculate and pulse animations for VLI fields
-            void UpdateVli(string vliTitle, int newVliValue)
-            {
-                var vliVm = ParsedAis.FirstOrDefault(a => a.Ai == "└─" && a.Title == vliTitle);
-                if (vliVm != null)
-                {
-                    string newValStr = newVliValue.ToString();
-                    if (vliVm.RawValue != newValStr)
-                    {
-                        vliVm.RawValue = newValStr;
-                        vliVm.DraftValue = newValStr;
-                        _ = PulseAnimationAsync(vliVm);
-                    }
-                }
-            }
-
-            int GetVli(string value)
-            {
-                if (string.IsNullOrEmpty(value)) return 0;
-                int len = value.Length - 6;
-                return len < 0 ? 0 : len;
-            }
-
-            string PadVliField(string? value)
-            {
-                if (string.IsNullOrEmpty(value)) return new string('0', 6);
-                if (value.Length < 6) return value.PadLeft(6, '0');
-                return value;
-            }
-
-            UpdateVli("Primary Company Prefix Length", GetVli(PadVliField(ParsedAis.FirstOrDefault(a => a.Title == "Primary Company Prefix")?.RawValue)));
-            UpdateVli("Save Value Length", (ParsedAis.FirstOrDefault(a => a.Title == "Save Value")?.RawValue ?? "").Length);
-            UpdateVli("Primary Purchase Requirement Length", (ParsedAis.FirstOrDefault(a => a.Title == "Primary Purchase Requirement")?.RawValue ?? "").Length);
-
-            var p2Req = ParsedAis.FirstOrDefault(a => a.Title == "2nd Purchase Requirement");
-            if (p2Req != null) UpdateVli("2nd Purchase Requirement Length", (p2Req.RawValue ?? "").Length);
-
-            var p2Cp = ParsedAis.FirstOrDefault(a => a.Title == "2nd Purchase Company Prefix");
-            if (p2Cp != null)
-            {
-                if (p2Cp.RawValue == "N/A" || string.IsNullOrEmpty(p2Cp.RawValue)) UpdateVli("2nd Purchase Company Prefix Length", 9);
-                else UpdateVli("2nd Purchase Company Prefix Length", GetVli(PadVliField(p2Cp.RawValue)));
-            }
-
-            var p3Req = ParsedAis.FirstOrDefault(a => a.Title == "3rd Purchase Requirement");
-            if (p3Req != null) UpdateVli("3rd Purchase Requirement Length", (p3Req.RawValue ?? "").Length);
-
-            var p3Cp = ParsedAis.FirstOrDefault(a => a.Title == "3rd Purchase Company Prefix");
-            if (p3Cp != null)
-            {
-                if (p3Cp.RawValue == "N/A" || string.IsNullOrEmpty(p3Cp.RawValue)) UpdateVli("3rd Purchase Company Prefix Length", 9);
-                else UpdateVli("3rd Purchase Company Prefix Length", GetVli(PadVliField(p3Cp.RawValue)));
-            }
-
-            var serial = ParsedAis.FirstOrDefault(a => a.Title == "Serial Number");
-            if (serial != null) UpdateVli("Serial Number Length", GetVli(PadVliField(serial.RawValue)));
-
-            string newRawValue = Gs1DatabarCouponEncoder.Encode(ParsedAis);
 
             _isUpdatingFromSubAi = true;
             try
             {
+                // Recalculate and pulse animations for VLI fields
+                void UpdateVli(string vliTitle, int newVliValue)
+                {
+                    var vliVm = ParsedAis.FirstOrDefault(a => a.Ai == "└─" && a.Title == vliTitle);
+                    if (vliVm != null)
+                    {
+                        string newValStr = newVliValue.ToString();
+                        if (vliVm.RawValue != newValStr)
+                        {
+                            vliVm.RawValue = newValStr;
+                            vliVm.DraftValue = newValStr;
+                            _ = PulseAnimationAsync(vliVm);
+                        }
+                    }
+                }
+
+                int GetVli(string value)
+                {
+                    if (string.IsNullOrEmpty(value)) return 0;
+                    int len = value.Length - 6;
+                    return len < 0 ? 0 : len;
+                }
+
+                string PadVliField(string? value)
+                {
+                    if (string.IsNullOrEmpty(value)) return new string('0', 6);
+                    if (value.Length < 6) return value.PadLeft(6, '0');
+                    return value;
+                }
+
+                UpdateVli("Primary Company Prefix Length", GetVli(PadVliField(ParsedAis.FirstOrDefault(a => a.Title == "Primary Company Prefix")?.RawValue)));
+                UpdateVli("Save Value Length", (ParsedAis.FirstOrDefault(a => a.Title == "Save Value")?.RawValue ?? "").Length);
+                UpdateVli("Primary Purchase Requirement Length", (ParsedAis.FirstOrDefault(a => a.Title == "Primary Purchase Requirement")?.RawValue ?? "").Length);
+
+                var p2Req = ParsedAis.FirstOrDefault(a => a.Title == "2nd Purchase Requirement");
+                if (p2Req != null) UpdateVli("2nd Purchase Requirement Length", (p2Req.RawValue ?? "").Length);
+
+                var p2Cp = ParsedAis.FirstOrDefault(a => a.Title == "2nd Purchase Company Prefix");
+                if (p2Cp != null)
+                {
+                    if (p2Cp.RawValue == "N/A" || string.IsNullOrEmpty(p2Cp.RawValue)) UpdateVli("2nd Purchase Company Prefix Length", 9);
+                    else UpdateVli("2nd Purchase Company Prefix Length", GetVli(PadVliField(p2Cp.RawValue)));
+                }
+
+                var p3Req = ParsedAis.FirstOrDefault(a => a.Title == "3rd Purchase Requirement");
+                if (p3Req != null) UpdateVli("3rd Purchase Requirement Length", (p3Req.RawValue ?? "").Length);
+
+                var p3Cp = ParsedAis.FirstOrDefault(a => a.Title == "3rd Purchase Company Prefix");
+                if (p3Cp != null)
+                {
+                    if (p3Cp.RawValue == "N/A" || string.IsNullOrEmpty(p3Cp.RawValue)) UpdateVli("3rd Purchase Company Prefix Length", 9);
+                    else UpdateVli("3rd Purchase Company Prefix Length", GetVli(PadVliField(p3Cp.RawValue)));
+                }
+
+                var serial = ParsedAis.FirstOrDefault(a => a.Title == "Serial Number");
+                if (serial != null) UpdateVli("Serial Number Length", GetVli(PadVliField(serial.RawValue)));
+
+                var retailer = ParsedAis.FirstOrDefault(a => a.Title == "Retailer Company Prefix / GLN");
+                if (retailer != null) UpdateVli("Retailer Company Prefix / GLN Length", GetVli(PadVliField(retailer.RawValue)));
+
+                string newRawValue = Gs1DatabarCouponEncoder.Encode(ParsedAis);
+
                 mainAi.RawValue = newRawValue;
 
                 // Also update the full RawBarcode to reflect changes
@@ -691,7 +742,7 @@ namespace SMS_Search.ViewModels.Gs1
             }
         }
 
-        private void AddEmptyAi(Gs1AiDefinition definition, bool isRequired = false)
+        private void AddEmptyAi(Gs1AiDefinition definition, bool isRequired = false, bool rebuildSegments = true)
         {
             var vm = new Gs1ParsedAiViewModel(new Gs1ParsedAi
             {
@@ -703,10 +754,10 @@ namespace SMS_Search.ViewModels.Gs1
             vm.IsRequired = isRequired;
             vm.PropertyChanged += OnParsedAiPropertyChanged;
             ParsedAis.Add(vm);
-            RebuildSegments();
+            if (rebuildSegments) RebuildSegments();
         }
 
-        private void AddEmptySubAi(string title, bool isRequired = false)
+        private void AddEmptySubAi(string title, bool isRequired = false, bool rebuildSegments = true)
         {
             var def = AvailableDefinitions.FirstOrDefault(d => d.Ai == "└─" && d.Title == title)
                       ?? new Gs1AiDefinition { Title = title, Ai = "└─" };
@@ -721,7 +772,7 @@ namespace SMS_Search.ViewModels.Gs1
             vm.IsRequired = isRequired;
             vm.PropertyChanged += OnParsedAiPropertyChanged;
             ParsedAis.Add(vm);
-            RebuildSegments();
+            if (rebuildSegments) RebuildSegments();
         }
 
         [RelayCommand]
@@ -770,6 +821,11 @@ namespace SMS_Search.ViewModels.Gs1
 
             var parsedModels = ParsedAis.Select(vm => vm.Model).ToList();
             var vmInstance = new Gs1BarcodeWindowViewModel(data, _barcodeService, _clipboard, _dialogService, _logger, parsedModels);
+            var namedMatch = History.FirstOrDefault(h => h.RawValue == data && h.HasCustomName);
+            if (namedMatch != null)
+            {
+                vmInstance.BarcodeName = namedMatch.Name;
+            }
             var window = new SMS_Search.Views.Gs1.Gs1BarcodeWindow
             {
                 DataContext = vmInstance
@@ -789,9 +845,13 @@ namespace SMS_Search.ViewModels.Gs1
         {
             var rawValueToSave = string.Join("", ParsedAis.Where(a => a.Ai != "└─").Select(a => (a.Ai == "8110" || a.Ai == "8112") ? $"{a.Ai}{a.RawValue}" : $"({a.Ai}){a.RawValue}"));
 
+            string? preservedName = null;
+            bool preservedFavorite = false;
             var existingItem = History.FirstOrDefault(h => h.RawValue == rawValueToSave);
             if (existingItem != null)
             {
+                preservedName = existingItem.Name;
+                preservedFavorite = existingItem.IsFavorite;
                 History.Remove(existingItem);
             }
 
@@ -801,19 +861,47 @@ namespace SMS_Search.ViewModels.Gs1
                 FormattedValue = formattedValue,
                 DetectedType = DetectedType,
                 Timestamp = System.DateTime.Now,
-                OriginalAi = ParsedAis.FirstOrDefault(a => a.Ai == "8110" || a.Ai == "8112")?.Ai ?? ""
+                OriginalAi = ParsedAis.FirstOrDefault(a => a.Ai == "8110" || a.Ai == "8112")?.Ai ?? "",
+                Name = preservedName,
+                IsFavorite = preservedFavorite
             };
 
             History.Insert(0, item);
 
-            // Limit history size in memory
-            while (History.Count > 50)
+            // Limit non-favorite history size in memory; favorited items are never auto-evicted
+            while (History.Count(h => !h.IsFavorite) > 50)
             {
-                History.RemoveAt(History.Count - 1);
+                var oldestNonFavorite = History.LastOrDefault(h => !h.IsFavorite);
+                if (oldestNonFavorite == null) break;
+                History.Remove(oldestNonFavorite);
             }
+
+            RefreshHistoryView();
 
             // Save to disk
             _ = SaveHistoryAsync();
+        }
+
+        private void RefreshHistoryView()
+        {
+            var ordered = History
+                .OrderByDescending(h => h.IsFavorite)
+                .ThenByDescending(h => h.Timestamp)
+                .ToList();
+
+            History.Clear();
+            FilteredHistory.Clear();
+
+            foreach (var item in ordered)
+            {
+                History.Add(item);
+                if (!ShowFavoritesOnly || item.IsFavorite)
+                {
+                    FilteredHistory.Add(item);
+                }
+            }
+
+            IsFilteredHistoryEmpty = ShowFavoritesOnly && FilteredHistory.Count == 0;
         }
 
         [RelayCommand]
@@ -829,11 +917,58 @@ namespace SMS_Search.ViewModels.Gs1
         }
 
         [RelayCommand]
+        private void ToggleFavorite(Gs1HistoryItem? item)
+        {
+            if (item == null) return;
+            item.IsFavorite = !item.IsFavorite;
+            RefreshHistoryView();
+            _ = SaveHistoryAsync();
+        }
+
+        [RelayCommand]
+        private void BeginRenameHistoryItem(Gs1HistoryItem? item)
+        {
+            if (item == null) return;
+
+            foreach (var other in History)
+            {
+                if (!ReferenceEquals(other, item) && other.IsEditingName)
+                {
+                    other.IsEditingName = false;
+                    other.EditNameText = other.Name ?? "";
+                }
+            }
+
+            item.EditNameText = item.Name ?? "";
+            item.IsEditingName = true;
+        }
+
+        [RelayCommand]
+        private void CommitRenameHistoryItem(Gs1HistoryItem? item)
+        {
+            if (item == null || !item.IsEditingName) return;
+
+            string? trimmed = string.IsNullOrWhiteSpace(item.EditNameText) ? null : item.EditNameText.Trim();
+            item.Name = trimmed;
+            item.IsEditingName = false;
+            _ = SaveHistoryAsync();
+        }
+
+        [RelayCommand]
+        private void CancelRenameHistoryItem(Gs1HistoryItem? item)
+        {
+            if (item == null) return;
+            item.IsEditingName = false;
+            item.EditNameText = item.Name ?? "";
+        }
+
+        [RelayCommand]
         private void DeleteHistoryItem(Gs1HistoryItem item)
         {
             if (item != null && History.Contains(item))
             {
                 History.Remove(item);
+                RefreshHistoryView();
                 _ = SaveHistoryAsync();
             }
         }
@@ -841,9 +976,35 @@ namespace SMS_Search.ViewModels.Gs1
         [RelayCommand]
         private void ClearHistory()
         {
-            if (History.Count > 0)
+            if (History.Count == 0) return;
+
+            int favoriteCount = History.Count(h => h.IsFavorite);
+            if (favoriteCount == 0)
             {
                 History.Clear();
+                RefreshHistoryView();
+                _ = SaveHistoryAsync();
+                return;
+            }
+
+            bool? choice = _dialogService.ShowYesNoCancel(
+                $"You have {favoriteCount} favorited item(s) in GS1 history.\n\n• Yes: Clear non-favorites only (keep favorites)\n• No: Clear ALL items including favorites\n• Cancel: Do nothing",
+                "Clear GS1 History");
+
+            if (choice == true)
+            {
+                var nonFavorites = History.Where(h => !h.IsFavorite).ToList();
+                foreach (var nonFav in nonFavorites)
+                {
+                    History.Remove(nonFav);
+                }
+                RefreshHistoryView();
+                _ = SaveHistoryAsync();
+            }
+            else if (choice == false)
+            {
+                History.Clear();
+                RefreshHistoryView();
                 _ = SaveHistoryAsync();
             }
         }
@@ -862,6 +1023,7 @@ namespace SMS_Search.ViewModels.Gs1
                     {
                         History.Add(item);
                     }
+                    RefreshHistoryView();
                 }
             }
             catch (System.Exception ex)
@@ -926,6 +1088,8 @@ namespace SMS_Search.ViewModels.Gs1
         private string _rawValue;
 
         [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(DisplayValue))]
+        [NotifyPropertyChangedFor(nameof(OptionDisplayText))]
         private string _draftValue;
 
         [ObservableProperty]
@@ -946,7 +1110,22 @@ namespace SMS_Search.ViewModels.Gs1
         public bool IsRootComplexAi => Ai == "8110" || Ai == "8112";
         public bool IsEffectivelyReadOnly => IsReadOnly || IsRootComplexAi;
 
-        public string DisplayValue => IsRootComplexAi ? "(-- See Above --)" : DraftValue;
+        public string DisplayValue => IsRootComplexAi
+            ? (string.IsNullOrEmpty(DraftValue)
+                ? "(Composite — edit fields below)"
+                : $"(Composite — {DraftValue.Length} chars, edit fields below)")
+            : DraftValue;
+
+        public string OptionDisplayText
+        {
+            get
+            {
+                if (Options == null || Options.Count == 0) return DraftValue;
+                if (string.IsNullOrEmpty(DraftValue)) return "(Not set)";
+                var match = Options.FirstOrDefault(o => o.Value == DraftValue);
+                return match != null ? match.DisplayText : DraftValue;
+            }
+        }
 
         partial void OnDraftValueChanged(string value)
         {
@@ -960,6 +1139,11 @@ namespace SMS_Search.ViewModels.Gs1
                 }
             }
             Validate();
+
+            if (ControlType == "ComboBox" && IsModified && !string.IsNullOrEmpty(value))
+            {
+                CommitCommand.Execute(null);
+            }
         }
 
         partial void OnBoolValueChanged(bool value)
@@ -980,6 +1164,7 @@ namespace SMS_Search.ViewModels.Gs1
                 DraftValue = value;
             }
             OnPropertyChanged(nameof(DisplayValue));
+            OnPropertyChanged(nameof(OptionDisplayText));
         }
 
         [RelayCommand]
@@ -1027,6 +1212,11 @@ namespace SMS_Search.ViewModels.Gs1
                 if (!IsRequired && string.IsNullOrEmpty(DraftValue))
                 {
                     // If it's optional and empty, it's valid. No length checks needed.
+                }
+                else if ((Title == "2nd Purchase Company Prefix" || Title == "3rd Purchase Company Prefix") &&
+                         string.Equals(DraftValue, "N/A", System.StringComparison.OrdinalIgnoreCase))
+                {
+                    // NACAG VLI 9 ("Same as Primary Company Prefix") decodes as "N/A".
                 }
                 else
                 {

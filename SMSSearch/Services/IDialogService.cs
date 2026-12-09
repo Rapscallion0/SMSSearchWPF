@@ -18,6 +18,7 @@ namespace SMS_Search.Services
         void ShowError(string message, string title);
         void ShowWarning(string message, string title);
         bool ShowConfirmation(string message, string title);
+        bool? ShowYesNoCancel(string message, string title);
         string? OpenFileDialog(string filter);
         string? SaveFileDialog(string filter, string defaultName = "");
         string? PickColor(string? defaultColor = null);

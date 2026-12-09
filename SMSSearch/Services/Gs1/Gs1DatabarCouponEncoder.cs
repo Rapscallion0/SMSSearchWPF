@@ -37,6 +37,13 @@ namespace SMS_Search.Services.Gs1
                 return value;
             }
 
+            string PadFixedNumeric(string value, int length)
+            {
+                string trimmed = value ?? "";
+                if (trimmed.Length > length) return trimmed.Substring(0, length);
+                return trimmed.PadLeft(length, '0');
+            }
+
             void AppendValue(string value) => sb.Append(value);
 
             void AppendVli(int vli) => sb.Append(vli);
@@ -46,7 +53,7 @@ namespace SMS_Search.Services.Gs1
             AppendVli(GetVli(primaryCompanyPrefix));
             AppendValue(primaryCompanyPrefix);
 
-            AppendValue(GetValue("Offer Code").PadLeft(6, '0'));
+            AppendValue(PadFixedNumeric(GetValue("Offer Code"), 6));
 
             string saveValue = GetValue("Save Value");
             AppendVli(saveValue.Length);
@@ -56,43 +63,39 @@ namespace SMS_Search.Services.Gs1
             AppendVli(primaryPurchaseReq.Length);
             AppendValue(primaryPurchaseReq);
 
-            AppendValue(GetValue("Primary Purchase Requirement Code").PadRight(1, '0').Substring(0, 1));
-            AppendValue(GetValue("Primary Purchase Family Code").PadRight(3, '0').Substring(0, 3));
+            AppendValue(PadFixedNumeric(GetValue("Primary Purchase Requirement Code"), 1));
+            AppendValue(PadFixedNumeric(GetValue("Primary Purchase Family Code"), 3));
 
             // Optional fields
-            var processedTitles = new HashSet<string>
-            {
-                "Primary Company Prefix",
-                "Offer Code",
-                "Save Value",
-                "Primary Purchase Requirement",
-                "Primary Purchase Requirement Code",
-                "Primary Purchase Family Code"
-            };
-
             var dataField0 = GetValue("Data Field 0");
-            if (!string.IsNullOrEmpty(dataField0) && !processedTitles.Contains("Data Field 0"))
+            if (!string.IsNullOrEmpty(dataField0))
             {
                 AppendValue("0");
-                AppendValue(dataField0.PadRight(2, '0').Substring(0, 2));
-                processedTitles.Add("Data Field 0");
+                AppendValue(PadFixedNumeric(dataField0, 2));
             }
 
             var secondReqCode = GetValue("2nd Additional Purchase Rules Code");
-            if (!string.IsNullOrEmpty(secondReqCode) && !processedTitles.Contains("2nd Additional Purchase Rules Code"))
+            var secondReq = GetValue("2nd Purchase Requirement");
+            var secondReqUnitCode = GetValue("2nd Purchase Requirement Code");
+            var secondFamily = GetValue("2nd Purchase Family Code");
+            var secondCompanyPrefix = GetValue("2nd Purchase Company Prefix");
+            bool hasSecondCompanyPrefix = !string.IsNullOrEmpty(secondCompanyPrefix) && secondCompanyPrefix != "N/A";
+            if (!string.IsNullOrEmpty(secondReqCode) ||
+                !string.IsNullOrEmpty(secondReq) ||
+                !string.IsNullOrEmpty(secondReqUnitCode) ||
+                !string.IsNullOrEmpty(secondFamily) ||
+                hasSecondCompanyPrefix)
             {
                 AppendValue("1");
-                AppendValue(secondReqCode.PadRight(1, '0').Substring(0, 1));
+                AppendValue(PadFixedNumeric(secondReqCode, 1));
 
-                string secondReq = GetValue("2nd Purchase Requirement");
                 AppendVli(secondReq.Length);
                 AppendValue(secondReq);
 
-                AppendValue(GetValue("2nd Purchase Requirement Code").PadRight(1, '0').Substring(0, 1));
-                AppendValue(GetValue("2nd Purchase Family Code").PadRight(3, '0').Substring(0, 3));
+                AppendValue(PadFixedNumeric(secondReqUnitCode, 1));
+                AppendValue(PadFixedNumeric(secondFamily, 3));
 
-                string secondCompanyPrefix = GetValue("2nd Purchase Company Prefix");
-                if (secondCompanyPrefix == "N/A" || string.IsNullOrEmpty(secondCompanyPrefix))
+                if (!hasSecondCompanyPrefix)
                 {
                     AppendVli(9);
                 }
@@ -102,21 +105,26 @@ namespace SMS_Search.Services.Gs1
                     AppendVli(GetVli(paddedSecondPrefix));
                     AppendValue(paddedSecondPrefix);
                 }
-                processedTitles.Add("2nd Additional Purchase Rules Code");
             }
 
             var thirdReq = GetValue("3rd Purchase Requirement");
-            if (!string.IsNullOrEmpty(thirdReq) && !processedTitles.Contains("3rd Purchase Requirement"))
+            var thirdReqUnitCode = GetValue("3rd Purchase Requirement Code");
+            var thirdFamily = GetValue("3rd Purchase Family Code");
+            var thirdCompanyPrefix = GetValue("3rd Purchase Company Prefix");
+            bool hasThirdCompanyPrefix = !string.IsNullOrEmpty(thirdCompanyPrefix) && thirdCompanyPrefix != "N/A";
+            if (!string.IsNullOrEmpty(thirdReq) ||
+                !string.IsNullOrEmpty(thirdReqUnitCode) ||
+                !string.IsNullOrEmpty(thirdFamily) ||
+                hasThirdCompanyPrefix)
             {
                 AppendValue("2");
                 AppendVli(thirdReq.Length);
                 AppendValue(thirdReq);
 
-                AppendValue(GetValue("3rd Purchase Requirement Code").PadRight(1, '0').Substring(0, 1));
-                AppendValue(GetValue("3rd Purchase Family Code").PadRight(3, '0').Substring(0, 3));
+                AppendValue(PadFixedNumeric(thirdReqUnitCode, 1));
+                AppendValue(PadFixedNumeric(thirdFamily, 3));
 
-                string thirdCompanyPrefix = GetValue("3rd Purchase Company Prefix");
-                if (thirdCompanyPrefix == "N/A" || string.IsNullOrEmpty(thirdCompanyPrefix))
+                if (!hasThirdCompanyPrefix)
                 {
                     AppendVli(9);
                 }
@@ -126,54 +134,54 @@ namespace SMS_Search.Services.Gs1
                     AppendVli(GetVli(paddedThirdPrefix));
                     AppendValue(paddedThirdPrefix);
                 }
-                processedTitles.Add("3rd Purchase Requirement");
             }
 
             var expDate = GetValue("Expiration Date");
-            if (!string.IsNullOrEmpty(expDate) && !processedTitles.Contains("Expiration Date"))
+            if (!string.IsNullOrEmpty(expDate))
             {
                 AppendValue("3");
                 AppendValue(expDate.PadRight(6, '0').Substring(0, 6));
-                processedTitles.Add("Expiration Date");
             }
 
             var startDate = GetValue("Start Date");
-            if (!string.IsNullOrEmpty(startDate) && !processedTitles.Contains("Start Date"))
+            if (!string.IsNullOrEmpty(startDate))
             {
                 AppendValue("4");
                 AppendValue(startDate.PadRight(6, '0').Substring(0, 6));
-                processedTitles.Add("Start Date");
             }
 
             var serialNumber = GetValue("Serial Number");
-            if (!string.IsNullOrEmpty(serialNumber) && !processedTitles.Contains("Serial Number"))
+            if (!string.IsNullOrEmpty(serialNumber))
             {
                 AppendValue("5");
                 string paddedSerial = PadVliField(serialNumber);
                 AppendVli(GetVli(paddedSerial));
                 AppendValue(paddedSerial);
-                processedTitles.Add("Serial Number");
             }
 
             var retailer = GetValue("Retailer Company Prefix / GLN");
-            if (!string.IsNullOrEmpty(retailer) && !processedTitles.Contains("Retailer Company Prefix / GLN"))
+            if (!string.IsNullOrEmpty(retailer))
             {
                 AppendValue("6");
                 string paddedRetailer = PadVliField(retailer);
                 AppendVli(GetVli(paddedRetailer));
                 AppendValue(paddedRetailer);
-                processedTitles.Add("Retailer Company Prefix / GLN");
             }
 
             var saveValueCode = GetValue("Save Value Code");
-            if (!string.IsNullOrEmpty(saveValueCode) && !processedTitles.Contains("Save Value Code"))
+            var appliesTo = GetValue("Applies to Which Item");
+            var storeCoupon = GetValue("Store Coupon");
+            var dontMultiply = GetValue("Don't Multiply Flag");
+            if (!string.IsNullOrEmpty(saveValueCode) ||
+                !string.IsNullOrEmpty(appliesTo) ||
+                !string.IsNullOrEmpty(storeCoupon) ||
+                !string.IsNullOrEmpty(dontMultiply))
             {
                 AppendValue("9");
-                AppendValue(saveValueCode.PadRight(1, '0').Substring(0, 1));
-                AppendValue(GetValue("Applies to Which Item").PadRight(1, '0').Substring(0, 1));
-                AppendValue(GetValue("Store Coupon").PadRight(1, '0').Substring(0, 1));
-                AppendValue(GetValue("Don't Multiply Flag").PadRight(1, '0').Substring(0, 1));
-                processedTitles.Add("Save Value Code");
+                AppendValue(PadFixedNumeric(saveValueCode, 1));
+                AppendValue(PadFixedNumeric(appliesTo, 1));
+                AppendValue(PadFixedNumeric(storeCoupon, 1));
+                AppendValue(PadFixedNumeric(dontMultiply, 1));
             }
 
             return sb.ToString();

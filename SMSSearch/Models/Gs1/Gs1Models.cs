@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+using CommunityToolkit.Mvvm.ComponentModel;
+
 namespace SMS_Search.Models.Gs1
 {
     public class Gs1AiDefinition
@@ -21,6 +24,7 @@ namespace SMS_Search.Models.Gs1
     {
         public string Value { get; set; } = "";
         public string Label { get; set; } = "";
+        public string DisplayText => string.IsNullOrEmpty(Value) ? Label : $"{Value} - {Label}";
     }
 
     public class Gs1ParseResult
@@ -40,12 +44,34 @@ namespace SMS_Search.Models.Gs1
         public string ErrorMessage { get; set; } = "";
     }
 
-    public class Gs1HistoryItem
+    public partial class Gs1HistoryItem : ObservableObject
     {
         public string RawValue { get; set; } = "";
         public string FormattedValue { get; set; } = "";
         public string DetectedType { get; set; } = "";
         public System.DateTime Timestamp { get; set; }
         public string OriginalAi { get; set; } = "";
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(HasCustomName))]
+        [NotifyPropertyChangedFor(nameof(DisplayTitle))]
+        private string? _name;
+
+        [ObservableProperty]
+        private bool _isFavorite;
+
+        [JsonIgnore]
+        public bool HasCustomName => !string.IsNullOrWhiteSpace(Name);
+
+        [JsonIgnore]
+        public string DisplayTitle => HasCustomName ? Name!.Trim() : DetectedType;
+
+        [ObservableProperty]
+        [property: JsonIgnore]
+        private bool _isEditingName;
+
+        [ObservableProperty]
+        [property: JsonIgnore]
+        private string _editNameText = "";
     }
 }

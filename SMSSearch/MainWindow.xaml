@@ -239,18 +239,73 @@
 
                     <Separator Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}" Margin="10,0,8,0"/>
 
-                    <ComboBox ItemsSource="{Binding ResultsVm.DictionarySourceModes}"
-                              SelectedItem="{Binding ResultsVm.SelectedDictionarySource}"
-                              ToolTip="{Binding ResultsVm.DictionaryStatusTooltip}"
-                              Height="22" MinWidth="58" Padding="6,0" FontSize="11"
-                              VerticalAlignment="Center" VerticalContentAlignment="Center">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding Converter={StaticResource DictionarySourceShortConverter}}"
-                                           ToolTip="{Binding Converter={StaticResource EnumDescriptionConverter}}" />
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Background="Transparent">
+                        <StackPanel.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Browse for Fields.csv..."
+                                          Command="{Binding PlacementTarget.DataContext.ResultsVm.BrowseDictionaryCsvCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                <MenuItem Header="Reload Dictionary"
+                                          Command="{Binding PlacementTarget.DataContext.ResultsVm.ReloadDictionaryCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                <Separator />
+                                <MenuItem Header="Dictionary Settings..."
+                                          Command="{Binding PlacementTarget.DataContext.OpenSettingsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                            </ContextMenu>
+                        </StackPanel.ContextMenu>
+
+                        <TextBlock Text="Dictionary:" Margin="0,0,5,0" VerticalAlignment="Center"
+                                   ToolTip="Field Dictionary source used for column descriptions and offline field search (Fields.csv or database RB_FIELDS)." />
+
+                        <Ellipse Width="8" Height="8" Margin="0,0,5,0" VerticalAlignment="Center"
+                                 ToolTip="{Binding ResultsVm.DictionaryStatusTooltip}">
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse">
+                                    <Setter Property="Fill" Value="#FF3B82F6"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ResultsVm.IsDictionaryCsvActive}" Value="True">
+                                            <Setter Property="Fill" Value="#FF2E7D32"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding ResultsVm.HasDictionaryError}" Value="True">
+                                            <Setter Property="Fill" Value="#FFD32F2F"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Ellipse.Style>
+                        </Ellipse>
+
+                        <ComboBox ItemsSource="{Binding ResultsVm.DictionarySourceModes}"
+                                  SelectedItem="{Binding ResultsVm.SelectedDictionarySource}"
+                                  ToolTip="{Binding ResultsVm.DictionaryStatusTooltip}"
+                                  Height="22" MinWidth="58" Padding="6,0" FontSize="11"
+                                  VerticalAlignment="Center" VerticalContentAlignment="Center">
+                            <ComboBox.Style>
+                                <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ResultsVm.HasDictionaryError}" Value="True">
+                                            <Setter Property="BorderBrush" Value="#FFD32F2F"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ComboBox.Style>
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Converter={StaticResource DictionarySourceShortConverter}}"
+                                               ToolTip="{Binding Converter={StaticResource EnumDescriptionConverter}}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+
+                        <Button Command="{Binding ResultsVm.BrowseDictionaryCsvCommand}"
+                                Visibility="{Binding ResultsVm.HasDictionaryError, Converter={StaticResource BoolToVis}}"
+                                Height="22" Margin="6,0,0,0" Padding="8,0" FontSize="11"
+                                VerticalAlignment="Center"
+                                BorderBrush="#FFD32F2F"
+                                ToolTip="{Binding ResultsVm.DictionaryStatusTooltip}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="⚠" Foreground="#FFD32F2F" Margin="0,0,4,0" FontWeight="Bold"/>
+                                <TextBlock Text="Locate Fields.csv..."/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
                 </StackPanel>
             </StatusBarItem>
         </StatusBar>
