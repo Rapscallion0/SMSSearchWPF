@@ -10,8 +10,8 @@
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <AssemblyVersion>4.1.0.26328</AssemblyVersion>
-    <FileVersion>4.1.0.26328</FileVersion>
+    <AssemblyVersion>4.2.0.26343</AssemblyVersion>
+    <FileVersion>4.2.0.26343</FileVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon>Resources\SMS Search.ico</ApplicationIcon>
     <AssemblyName>SMS Search</AssemblyName>
