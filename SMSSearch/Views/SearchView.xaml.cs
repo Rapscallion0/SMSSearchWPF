@@ -36,6 +36,14 @@ namespace SMS_Search.Views
                     Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(FocusTableCombo));
                 }
             });
+
+            CommunityToolkit.Mvvm.Messaging.WeakReferenceMessenger.Default.Register<SMS_Search.Utils.FocusSearchInputMessage>(this, (r, m) =>
+            {
+                if (m.Value)
+                {
+                    Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(FocusActiveSearchInput));
+                }
+            });
             _isHooked = true;
         }
 
@@ -238,6 +246,11 @@ namespace SMS_Search.Views
             if (TableComboBox != null && TableComboBox.Visibility == System.Windows.Visibility.Visible)
             {
                 TableComboBox.Focus();
+                var textBox = TableComboBox.Template.FindName("PART_EditableTextBox", TableComboBox) as System.Windows.Controls.TextBox;
+                if (textBox != null)
+                {
+                    Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(() => textBox.SelectAll()));
+                }
             }
         }
 

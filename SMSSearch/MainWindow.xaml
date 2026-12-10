@@ -205,7 +205,8 @@
                               IsEditable="True" IsTextSearchEnabled="False" StaysOpenOnEdit="True"
                               VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling"
                               PreviewKeyDown="DatabaseComboBox_PreviewKeyDown" KeyUp="DatabaseComboBox_KeyUp" GotFocus="DatabaseComboBox_GotFocus"
-                              PreviewMouseDoubleClick="DatabaseComboBox_PreviewMouseDoubleClick" LostFocus="DatabaseComboBox_LostFocus">
+                              PreviewMouseDoubleClick="DatabaseComboBox_PreviewMouseDoubleClick" LostFocus="DatabaseComboBox_LostFocus"
+                              DropDownClosed="DatabaseComboBox_DropDownClosed">
                     </ComboBox>
 
                     <Button Command="{Binding RefreshDatabasesCommand}" Style="{StaticResource TransparentIconButtonStyle}" ToolTip="Refresh Databases" Margin="5,0,0,0" Width="20" Height="20">

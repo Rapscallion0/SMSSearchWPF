@@ -220,15 +220,12 @@ namespace SMS_Search.ViewModels
                 // we'll update it in memory via config service but not call Save.
                 _config.SetValue(AppSettings.Sections.Connection, AppSettings.Keys.Database, value);
 
-                // Clear tables in SearchVm so it reloads for the new database
-                SearchVm.Tables.Clear();
-                SearchVm.SelectedTable = null;
-                if (SearchVm.SelectedMode == SearchMode.Field && SearchVm.LoadTablesCommand != null)
+                // Reload tables (preserving SelectedTable if it exists in the new database)
+                _ = SearchVm.ReloadTablesForDatabaseChangeAsync(notifyIfMissing: true);
+                if (SearchVm.SelectedMode != SearchMode.Field)
                 {
-                    SearchVm.LoadTablesCommand.Execute(null);
+                    SearchVm.RefreshIntellisense();
                 }
-
-                SearchVm.RefreshIntellisense();
             }
         }
 
@@ -358,11 +355,9 @@ namespace SMS_Search.ViewModels
 
                 SelectedDatabase = targetDb;
 
-                if (alreadySelected && SearchVm.LoadTablesCommand != null)
+                if (alreadySelected)
                 {
-                    SearchVm.Tables.Clear();
-                    SearchVm.SelectedTable = null;
-                    SearchVm.LoadTablesCommand.Execute(null);
+                    await SearchVm.ReloadTablesForDatabaseChangeAsync(notifyIfMissing: false);
                 }
             }
         }

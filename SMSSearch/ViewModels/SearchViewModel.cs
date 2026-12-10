@@ -26,6 +26,9 @@ namespace SMS_Search.ViewModels
 
         private System.Collections.Generic.List<SqlCleaningRule> _cleanSqlRules = new();
         private System.Threading.CancellationTokenSource? _intellisenseCts;
+        private System.Threading.CancellationTokenSource? _tablesLoadCts;
+        private string? _pendingSelectedTable;
+        private bool _notifyMissingTableOnLoad;
 
         private bool _isInitializing = true;
 
@@ -108,6 +111,9 @@ namespace SMS_Search.ViewModels
             _intellisenseCts?.Cancel();
             _intellisenseCts?.Dispose();
             _intellisenseCts = null;
+            _tablesLoadCts?.Cancel();
+            _tablesLoadCts?.Dispose();
+            _tablesLoadCts = null;
             WeakReferenceMessenger.Default.UnregisterAll(this);
         }
 
@@ -1794,6 +1800,25 @@ namespace SMS_Search.ViewModels
             _logger.LogInfo("SQL built successfully.");
         }
 
+        public async Task ReloadTablesForDatabaseChangeAsync(bool notifyIfMissing = true)
+        {
+            string? preferredTable = SelectedTable ?? _pendingSelectedTable;
+            _pendingSelectedTable = preferredTable;
+            _notifyMissingTableOnLoad = notifyIfMissing && !string.IsNullOrWhiteSpace(preferredTable);
+            _cachedSchema = null;
+            AvailableRecordColumns.Clear();
+
+            if (SelectedMode == SearchMode.Field)
+            {
+                await LoadTablesCoreAsync(forceReload: true);
+            }
+            else
+            {
+                _tablesLoadCts?.Cancel();
+                Tables.Clear();
+            }
+        }
+
         private async Task RefreshTablesAsync()
         {
             if (IsRefreshingTables) return;
@@ -1801,13 +1826,9 @@ namespace SMS_Search.ViewModels
             {
                 IsRefreshingTables = true;
                 _cachedSchema = null;
-                string? previousSelection = SelectedTable;
-                Tables.Clear();
-                await LoadTablesAsync();
-                if (previousSelection != null && Tables.Contains(previousSelection))
-                {
-                    SelectedTable = previousSelection;
-                }
+                AvailableRecordColumns.Clear();
+                _notifyMissingTableOnLoad = false;
+                await LoadTablesCoreAsync(forceReload: true);
                 _dialogService.ShowToast("Tables Refreshed", "Refresh Complete", ToastType.Info);
             }
             finally
@@ -1816,21 +1837,61 @@ namespace SMS_Search.ViewModels
             }
         }
 
-        private async Task LoadTablesAsync()
+        private Task LoadTablesAsync() => LoadTablesCoreAsync(forceReload: false);
+
+        private async Task LoadTablesCoreAsync(bool forceReload)
         {
-            if (Tables.Count > 0) return;
+            if (!forceReload && Tables.Count > 0) return;
+
+            _tablesLoadCts?.Cancel();
+            _tablesLoadCts?.Dispose();
+            _tablesLoadCts = new System.Threading.CancellationTokenSource();
+            var token = _tablesLoadCts.Token;
+
+            string? targetTable = SelectedTable ?? _pendingSelectedTable;
+            bool shouldNotifyMissing = _notifyMissingTableOnLoad;
 
             try
             {
-                 var conn = _connectionSettingsService.GetConnectionSettings();
+                var conn = _connectionSettingsService.GetConnectionSettings();
 
-                 var tables = await _repository.GetTablesAsync(conn.Server, conn.Database, conn.User, conn.Password);
-                 Tables.Clear();
-                 foreach(var t in tables) Tables.Add(t);
-                 _logger.LogInfo("Loaded {TableCount} tables from database.", Tables.Count);
+                var tables = await _repository.GetTablesAsync(conn.Server, conn.Database, conn.User, conn.Password, token);
+                token.ThrowIfCancellationRequested();
 
-                 // Also reload schema
-                 await _intellisenseService.InitializeAsync(conn.Server, conn.Database, conn.User, conn.Password);
+                Tables.Clear();
+                foreach (var t in tables) Tables.Add(t);
+                _logger.LogInfo("Loaded {TableCount} tables from database.", Tables.Count);
+
+                _pendingSelectedTable = null;
+                _notifyMissingTableOnLoad = false;
+
+                string? matched = !string.IsNullOrWhiteSpace(targetTable)
+                    ? System.Linq.Enumerable.FirstOrDefault(Tables, t => string.Equals(t, targetTable, System.StringComparison.OrdinalIgnoreCase))
+                    : null;
+
+                if (matched != null)
+                {
+                    SelectedTable = matched;
+                    if (IsRecordMultiClauseMode)
+                    {
+                        _ = LoadRecordColumnsForTableAsync(matched);
+                    }
+                }
+                else
+                {
+                    SelectedTable = null;
+                    if (shouldNotifyMissing && !string.IsNullOrWhiteSpace(targetTable))
+                    {
+                        _dialogService.ShowToast($"Table '{targetTable}' was not found in '{conn.Database}'.", "Database Changed", ToastType.Info);
+                    }
+                }
+
+                token.ThrowIfCancellationRequested();
+                await _intellisenseService.InitializeAsync(conn.Server, conn.Database, conn.User, conn.Password);
+            }
+            catch (System.OperationCanceledException)
+            {
+                // Expected when superseded by another database switch or dispose
             }
             catch (System.Exception ex)
             {

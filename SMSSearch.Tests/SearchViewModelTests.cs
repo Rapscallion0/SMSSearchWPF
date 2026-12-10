@@ -558,6 +558,237 @@ namespace SMSSearch.Tests
             svc.SetProfileSuppressCloseSavePrompt("Custom", false);
             Assert.False(svc.GetProfile("Custom")!.SuppressCloseSavePrompt);
         }
+
+        [Fact]
+        public async System.Threading.Tasks.Task ReloadTablesForDatabaseChangeAsync_PreservesSelectedTableCaseInsensitivelyAndReloadsColumns()
+        {
+            string currentDb = "DbOne";
+            var repo = new Mock<IDataRepository>();
+            repo.Setup(r => r.GetTablesAsync("srv", "DbOne", "", null, It.IsAny<System.Threading.CancellationToken>()))
+                .ReturnsAsync(new[] { "ITEM_TAB", "SAL_REG" });
+            repo.Setup(r => r.GetTablesAsync("srv", "DbTwo", "", null, It.IsAny<System.Threading.CancellationToken>()))
+                .ReturnsAsync(new[] { "sal_reg", "REC_REG" });
+            repo.Setup(r => r.GetDatabaseSchemaAsync("srv", "DbOne", "", null, It.IsAny<System.Threading.CancellationToken>()))
+                .ReturnsAsync(new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>>
+                {
+                    ["SAL_REG"] = new() { "OLD_COL" }
+                });
+            repo.Setup(r => r.GetDatabaseSchemaAsync("srv", "DbTwo", "", null, It.IsAny<System.Threading.CancellationToken>()))
+                .ReturnsAsync(new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>>
+                {
+                    ["sal_reg"] = new() { "NEW_COL_1", "NEW_COL_2" }
+                });
+
+            var connSettings = new Mock<IConnectionSettingsService>();
+            connSettings.Setup(c => c.GetConnectionSettings())
+                .Returns(() => new ConnectionSettingsInfo("srv", currentDb, "", null, true));
+
+            var dialog = new Mock<IDialogService>();
+
+            using var vm = new SearchViewModel(
+                repo.Object,
+                dialog.Object,
+                new Mock<IConfigService>().Object,
+                new Mock<ILoggerService>().Object,
+                new Mock<IQueryHistoryService>().Object,
+                new Mock<IClipboardService>().Object,
+                new Mock<IIntellisenseService>().Object,
+                connSettings.Object);
+
+            vm.SelectedMode = SearchMode.Field;
+            await vm.LoadTablesCommand.ExecuteAsync(null);
+            vm.SelectTableQueryModeCommand.Execute("Records");
+            vm.SelectedTable = "SAL_REG";
+            vm.ToggleMultiClauseCommand.Execute(null);
+
+            currentDb = "DbTwo";
+            await vm.ReloadTablesForDatabaseChangeAsync(notifyIfMissing: true);
+
+            Assert.Equal("sal_reg", vm.SelectedTable);
+            Assert.Contains("NEW_COL_1", vm.AvailableRecordColumns);
+            Assert.DoesNotContain("OLD_COL", vm.AvailableRecordColumns);
+            dialog.Verify(d => d.ShowToast(It.IsAny<string>(), "Database Changed", SMS_Search.Views.ToastType.Info), Times.Never);
+        }
+
+        [Fact]
+        public async System.Threading.Tasks.Task ReloadTablesForDatabaseChangeAsync_ClearsSelectedTableAndShowsToastWhenMissingInNewDatabase()
+        {
+            string currentDb = "SmsDb";
+            var repo = new Mock<IDataRepository>();
+            repo.Setup(r => r.GetTablesAsync("srv", "SmsDb", "", null, It.IsAny<System.Threading.CancellationToken>()))
+                .ReturnsAsync(new[] { "SAL_REG", "ITEM_TAB" });
+            repo.Setup(r => r.GetTablesAsync("srv", "MasterDb", "", null, It.IsAny<System.Threading.CancellationToken>()))
+                .ReturnsAsync(new[] { "OTHER_TAB" });
+
+            var connSettings = new Mock<IConnectionSettingsService>();
+            connSettings.Setup(c => c.GetConnectionSettings())
+                .Returns(() => new ConnectionSettingsInfo("srv", currentDb, "", null, true));
+
+            var dialog = new Mock<IDialogService>();
+
+            using var vm = new SearchViewModel(
+                repo.Object,
+                dialog.Object,
+                new Mock<IConfigService>().Object,
+                new Mock<ILoggerService>().Object,
+                new Mock<IQueryHistoryService>().Object,
+                new Mock<IClipboardService>().Object,
+                new Mock<IIntellisenseService>().Object,
+                connSettings.Object);
+
+            vm.SelectedMode = SearchMode.Field;
+            await vm.LoadTablesCommand.ExecuteAsync(null);
+            vm.SelectedTable = "SAL_REG";
+
+            currentDb = "MasterDb";
+            await vm.ReloadTablesForDatabaseChangeAsync(notifyIfMissing: true);
+
+            Assert.Null(vm.SelectedTable);
+            dialog.Verify(d => d.ShowToast("Table 'SAL_REG' was not found in 'MasterDb'.", "Database Changed", SMS_Search.Views.ToastType.Info), Times.Once);
+        }
+
+        [Fact]
+        public async System.Threading.Tasks.Task ReloadTablesForDatabaseChangeAsync_WhenOnOtherTab_DefersRestoreUntilTablesTabActivated()
+        {
+            string currentDb = "DbOne";
+            var repo = new Mock<IDataRepository>();
+            repo.Setup(r => r.GetTablesAsync("srv", "DbOne", "", null, It.IsAny<System.Threading.CancellationToken>()))
+                .ReturnsAsync(new[] { "SAL_REG" });
+            repo.Setup(r => r.GetTablesAsync("srv", "DbTwo", "", null, It.IsAny<System.Threading.CancellationToken>()))
+                .ReturnsAsync(new[] { "ITEM_TAB", "SAL_REG" });
+
+            var connSettings = new Mock<IConnectionSettingsService>();
+            connSettings.Setup(c => c.GetConnectionSettings())
+                .Returns(() => new ConnectionSettingsInfo("srv", currentDb, "", null, true));
+
+            using var vm = new SearchViewModel(
+                repo.Object,
+                new Mock<IDialogService>().Object,
+                new Mock<IConfigService>().Object,
+                new Mock<ILoggerService>().Object,
+                new Mock<IQueryHistoryService>().Object,
+                new Mock<IClipboardService>().Object,
+                new Mock<IIntellisenseService>().Object,
+                connSettings.Object);
+
+            vm.SelectedMode = SearchMode.Field;
+            await vm.LoadTablesCommand.ExecuteAsync(null);
+            vm.SelectedTable = "SAL_REG";
+
+            // Switch to Function tab, then change DB
+            vm.SelectedMode = SearchMode.Function;
+            currentDb = "DbTwo";
+            await vm.ReloadTablesForDatabaseChangeAsync(notifyIfMissing: true);
+
+            Assert.Empty(vm.Tables);
+
+            // Returning to Field tab reloads tables and restores SelectedTable
+            vm.SelectedMode = SearchMode.Field;
+            await vm.LoadTablesCommand.ExecuteAsync(null);
+
+            Assert.Equal("SAL_REG", vm.SelectedTable);
+            Assert.Contains("ITEM_TAB", vm.Tables);
+        }
+
+        [Fact]
+        public async System.Threading.Tasks.Task ReloadTablesForDatabaseChangeAsync_CancelsStaleInFlightLoad()
+        {
+            string currentDb = "DbOne";
+            var slowDbEntered = new System.Threading.Tasks.TaskCompletionSource<bool>();
+            var slowDbGate = new System.Threading.Tasks.TaskCompletionSource<bool>();
+
+            var repo = new Mock<IDataRepository>();
+            repo.Setup(r => r.GetTablesAsync("srv", "DbOne", "", null, It.IsAny<System.Threading.CancellationToken>()))
+                .ReturnsAsync(new[] { "SAL_REG" });
+            repo.Setup(r => r.GetTablesAsync("srv", "SlowDb", "", null, It.IsAny<System.Threading.CancellationToken>()))
+                .Returns(async (string s, string db, string? u, string? p, System.Threading.CancellationToken ct) =>
+                {
+                    slowDbEntered.TrySetResult(true);
+                    await slowDbGate.Task.WaitAsync(ct);
+                    return (System.Collections.Generic.IEnumerable<string>)new[] { "WRONG_TAB" };
+                });
+            repo.Setup(r => r.GetTablesAsync("srv", "FastDb", "", null, It.IsAny<System.Threading.CancellationToken>()))
+                .ReturnsAsync(new[] { "SAL_REG", "FAST_TAB" });
+
+            var connSettings = new Mock<IConnectionSettingsService>();
+            connSettings.Setup(c => c.GetConnectionSettings())
+                .Returns(() => new ConnectionSettingsInfo("srv", currentDb, "", null, true));
+
+            using var vm = new SearchViewModel(
+                repo.Object,
+                new Mock<IDialogService>().Object,
+                new Mock<IConfigService>().Object,
+                new Mock<ILoggerService>().Object,
+                new Mock<IQueryHistoryService>().Object,
+                new Mock<IClipboardService>().Object,
+                new Mock<IIntellisenseService>().Object,
+                connSettings.Object);
+
+            vm.SelectedMode = SearchMode.Field;
+            await vm.LoadTablesCommand.ExecuteAsync(null);
+            vm.SelectedTable = "SAL_REG";
+
+            currentDb = "SlowDb";
+            var slowTask = vm.ReloadTablesForDatabaseChangeAsync(notifyIfMissing: true);
+            await slowDbEntered.Task;
+
+            currentDb = "FastDb";
+            var fastTask = vm.ReloadTablesForDatabaseChangeAsync(notifyIfMissing: true);
+            slowDbGate.TrySetResult(true);
+
+            await System.Threading.Tasks.Task.WhenAll(slowTask, fastTask);
+
+            Assert.Equal("SAL_REG", vm.SelectedTable);
+            Assert.Contains("FAST_TAB", vm.Tables);
+            Assert.DoesNotContain("WRONG_TAB", vm.Tables);
+        }
+
+        [Fact]
+        public async System.Threading.Tasks.Task ReloadTablesForDatabaseChangeAsync_PreservesActiveNumberOrDescriptionCriterion()
+        {
+            string currentDb = "DbOne";
+            var repo = new Mock<IDataRepository>();
+            repo.Setup(r => r.GetTablesAsync("srv", "DbOne", "", null, It.IsAny<System.Threading.CancellationToken>()))
+                .ReturnsAsync(new[] { "SAL_REG" });
+            repo.Setup(r => r.GetTablesAsync("srv", "DbTwo", "", null, It.IsAny<System.Threading.CancellationToken>()))
+                .ReturnsAsync(new[] { "SAL_REG" });
+
+            var connSettings = new Mock<IConnectionSettingsService>();
+            connSettings.Setup(c => c.GetConnectionSettings())
+                .Returns(() => new ConnectionSettingsInfo("srv", currentDb, "", null, true));
+
+            using var vm = new SearchViewModel(
+                repo.Object,
+                new Mock<IDialogService>().Object,
+                new Mock<IConfigService>().Object,
+                new Mock<ILoggerService>().Object,
+                new Mock<IQueryHistoryService>().Object,
+                new Mock<IClipboardService>().Object,
+                new Mock<IIntellisenseService>().Object,
+                connSettings.Object);
+
+            vm.SelectedMode = SearchMode.Field;
+            await vm.LoadTablesCommand.ExecuteAsync(null);
+            vm.SelectedTable = "SAL_REG";
+            vm.IsActiveNumber = true;
+            vm.ActiveNumberText = "1032";
+
+            currentDb = "DbTwo";
+            await vm.ReloadTablesForDatabaseChangeAsync(notifyIfMissing: true);
+
+            Assert.True(vm.IsActiveNumber);
+            Assert.False(vm.IsActiveFieldTable);
+            Assert.Equal("1032", vm.ActiveNumberText);
+            Assert.Equal("SAL_REG", vm.SelectedTable);
+
+            vm.IsActiveDescription = true;
+            vm.ActiveDescriptionText = "Tax";
+            await vm.ReloadTablesForDatabaseChangeAsync(notifyIfMissing: true);
+
+            Assert.True(vm.IsActiveDescription);
+            Assert.False(vm.IsActiveFieldTable);
+            Assert.Equal("Tax", vm.ActiveDescriptionText);
+        }
     }
 }
 

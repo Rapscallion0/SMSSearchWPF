@@ -661,7 +661,27 @@ namespace SMS_Search
                     }
                 }
             }
-            else if (e.Key == System.Windows.Input.Key.Enter || e.Key == System.Windows.Input.Key.Tab)
+            else if (e.Key == System.Windows.Input.Key.Enter)
+            {
+                if (sender is System.Windows.Controls.ComboBox cmb)
+                {
+                    if (cmb.SelectedItem == null && cmb.Items.Count > 0)
+                    {
+                        cmb.SelectedItem = cmb.Items[0];
+                    }
+                    if (cmb.IsDropDownOpen)
+                    {
+                        cmb.IsDropDownOpen = false;
+                    }
+                    if (DataContext is MainViewModel vm && !string.IsNullOrWhiteSpace(vm.SelectedDatabase))
+                    {
+                        _lastValidDatabase = vm.SelectedDatabase;
+                        WeakReferenceMessenger.Default.Send(new FocusSearchInputMessage(true));
+                    }
+                    e.Handled = true;
+                }
+            }
+            else if (e.Key == System.Windows.Input.Key.Tab)
             {
                 if (sender is System.Windows.Controls.ComboBox cmb)
                 {
@@ -757,12 +777,24 @@ namespace SMS_Search
             }
         }
 
+        private void DatabaseComboBox_DropDownClosed(object? sender, EventArgs e)
+        {
+            if (DataContext is MainViewModel vm &&
+                !string.IsNullOrWhiteSpace(vm.SelectedDatabase) &&
+                !string.Equals(vm.SelectedDatabase, _lastValidDatabase, StringComparison.OrdinalIgnoreCase))
+            {
+                _lastValidDatabase = vm.SelectedDatabase;
+                WeakReferenceMessenger.Default.Send(new FocusSearchInputMessage(true));
+            }
+        }
+
         private void DatabaseComboBox_LostFocus(object sender, RoutedEventArgs e)
         {
             if (DataContext is MainViewModel vm)
             {
                 string text = DatabaseComboBox.Text;
-                if (!vm.Databases.Contains(text))
+                var exactDb = vm.Databases.FirstOrDefault(d => string.Equals(d, text, StringComparison.OrdinalIgnoreCase));
+                if (exactDb == null)
                 {
                     // If text is empty or not in the list, revert to the last valid selection.
                     if (vm.SelectedDatabase != _lastValidDatabase)
@@ -773,7 +805,11 @@ namespace SMS_Search
                 }
                 else
                 {
-                    _lastValidDatabase = text;
+                    if (!string.Equals(vm.SelectedDatabase, exactDb, StringComparison.Ordinal))
+                    {
+                        vm.SelectedDatabase = exactDb;
+                    }
+                    _lastValidDatabase = exactDb;
                 }
             }
         }
