@@ -116,6 +116,7 @@
 
     <Style TargetType="{x:Type avalonDockControls:LayoutAnchorSideControl}">
         <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+        <Setter Property="Padding" Value="2"/>
     </Style>
 
     <Style TargetType="{x:Type avalonDockControls:AnchorablePaneTitle}">

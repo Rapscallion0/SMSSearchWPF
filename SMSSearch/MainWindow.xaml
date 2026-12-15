@@ -38,6 +38,11 @@
                     <Setter Property="CanFloat" Value="True"/>
                 </Style>
             </utils:WorkspaceLayoutStyleSelector.DocumentStyle>
+            <utils:WorkspaceLayoutStyleSelector.AnchorableStyle>
+                <Style TargetType="{x:Type avalonDock:LayoutAnchorableItem}">
+                    <Setter Property="utils:WorkspaceDockingHelper.EnableSmartAutoHide" Value="True"/>
+                </Style>
+            </utils:WorkspaceLayoutStyleSelector.AnchorableStyle>
         </utils:WorkspaceLayoutStyleSelector>
     </Window.Resources>
     <Window.InputBindings>
@@ -109,9 +114,13 @@
                                    Grid.Row="1"
                                    Validation.ErrorTemplate="{x:Null}"
                                    LayoutChanged="DockManager_LayoutChanged"
+                                   LayoutItemContainerStyleSelector="{StaticResource WorkspaceStyleSelector}"
                                    utils:DockingSplitterBehavior.IsolateAdjacentResize="True"
                                    utils:FloatingWindowSnapBehavior.EnableWindowSnap="True"
                                    AllowMixedOrientation="True">
+            <avalonDock:DockingManager.AnchorableContextMenu>
+                <ContextMenu x:Name="PanelContextMenu" Opened="PanelContextMenu_Opened"/>
+            </avalonDock:DockingManager.AnchorableContextMenu>
             <avalonDock:DockingManager.AnchorableHeaderTemplate>
                 <DataTemplate>
                     <TextBlock Text="{Binding Title}"
@@ -163,6 +172,27 @@
                 </avalonDock:LayoutPanel>
             </avalonDock:LayoutRoot>
         </avalonDock:DockingManager>
+
+        <!-- Non-blocking Live Drag Guidance Banner -->
+        <Border x:Name="DockDragHintBanner"
+                Grid.Row="1"
+                Panel.ZIndex="9"
+                IsHitTestVisible="False"
+                Visibility="Collapsed"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Bottom"
+                Margin="0,0,0,16"
+                Padding="14,7"
+                CornerRadius="6"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource AccentBrush}"
+                BorderThickness="1">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.28" Color="Black"/>
+            </Border.Effect>
+            <TextBlock Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12" FontWeight="SemiBold"
+                       Text="Tip: Drop on the center square of the compass to group as bottom tabs  •  Drop on edge arrows to split  •  Right-click any header for Pin &amp; Tab menus"/>
+        </Border>
 
         <!-- Clean Status Bar -->
         <StatusBar Grid.Row="2" x:Name="MainStatusBar" SizeChanged="MainStatusBar_SizeChanged"

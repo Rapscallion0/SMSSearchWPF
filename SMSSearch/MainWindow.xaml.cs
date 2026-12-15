@@ -95,6 +95,13 @@ namespace SMS_Search
             this.StateChanged += MainWindow_StateChanged;
             this.Loaded += MainWindow_Loaded;
             this.Unloaded += MainWindow_Unloaded;
+
+            WorkspaceDockingHelper.MinSizeProvider = contentId =>
+                contentId != null && PanelConstraints.TryGetValue(contentId, out var c)
+                    ? (c.MinWidth, c.MinHeight)
+                    : null;
+            WorkspaceDockingHelper.WorkspaceLayoutModified += WorkspaceDockingHelper_WorkspaceLayoutModified;
+            FloatingWindowSnapBehavior.FloatingDragStateChanged += FloatingSnapBehavior_DragStateChanged;
         }
 
         private void MainWindow_StateChanged(object? sender, EventArgs e)
@@ -227,6 +234,10 @@ namespace SMS_Search
 
         private void MainWindow_Unloaded(object sender, RoutedEventArgs e)
         {
+            WorkspaceDockingHelper.WorkspaceLayoutModified -= WorkspaceDockingHelper_WorkspaceLayoutModified;
+            FloatingWindowSnapBehavior.FloatingDragStateChanged -= FloatingSnapBehavior_DragStateChanged;
+            WorkspaceDockingHelper.MinSizeProvider = null;
+
             if (_layoutAutoSaveTimer != null)
             {
                 _layoutAutoSaveTimer.Stop();
@@ -943,6 +954,204 @@ namespace SMS_Search
             {
                 pane.Hide();
             }
+        }
+
+        private void FloatingSnapBehavior_DragStateChanged(object? sender, bool isDragging)
+        {
+            if (!ReferenceEquals(sender, DockManager)) return;
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (DockDragHintBanner != null)
+                {
+                    DockDragHintBanner.Visibility = isDragging ? Visibility.Visible : Visibility.Collapsed;
+                }
+            });
+        }
+
+        private void WorkspaceDockingHelper_WorkspaceLayoutModified(object? sender, EventArgs e)
+        {
+            NotifyManualLayoutChange();
+        }
+
+        private void NotifyManualLayoutChange()
+        {
+            ApplyPanelMinimumSizes();
+            Dispatcher.InvokeAsync(ApplyVisualConstraints, System.Windows.Threading.DispatcherPriority.Loaded);
+            if (!_isApplyingLayout && IsLoaded && !string.IsNullOrEmpty(_activeLayoutProfileName))
+            {
+                _isLayoutProfileDirty = true;
+            }
+            _layoutAutoSaveTimer?.Stop();
+            _layoutAutoSaveTimer?.Start();
+            _layoutManagerWindow?.RefreshState();
+        }
+
+        private void PanelContextMenu_Opened(object sender, RoutedEventArgs e)
+        {
+            if (sender is not System.Windows.Controls.ContextMenu menu) return;
+
+            var anchorable = menu.DataContext switch
+            {
+                AvalonDock.Controls.LayoutAnchorableItem item => item.LayoutElement as LayoutAnchorable,
+                LayoutAnchorable la => la,
+                _ => null
+            };
+
+            if (anchorable == null || DockManager?.Layout == null)
+            {
+                menu.IsOpen = false;
+                return;
+            }
+
+            menu.Items.Clear();
+
+            // 1. Float / Dock
+            if (!anchorable.IsFloating)
+            {
+                var floatItem = new MenuItem { Header = "Float" };
+                floatItem.Click += (_, _) =>
+                {
+                    anchorable.Float();
+                    NotifyManualLayoutChange();
+                };
+                menu.Items.Add(floatItem);
+            }
+            else
+            {
+                var dockItem = new MenuItem { Header = "Dock" };
+                dockItem.Click += (_, _) =>
+                {
+                    anchorable.Dock();
+                    NotifyManualLayoutChange();
+                };
+                menu.Items.Add(dockItem);
+            }
+
+            // 2. Pin (Auto-Hide) to Edge submenu
+            var currentAutoHideSide = WorkspaceDockingHelper.GetCurrentAutoHideSide(DockManager.Layout, anchorable);
+            var pinSubmenu = new MenuItem { Header = "Pin (Auto-Hide) to Edge" };
+            (AnchorSide Side, string Label)[] edgeOptions =
+            {
+                (AnchorSide.Top, "Top Edge"),
+                (AnchorSide.Left, "Left Edge"),
+                (AnchorSide.Right, "Right Edge"),
+                (AnchorSide.Bottom, "Bottom Edge")
+            };
+
+            foreach (var (side, label) in edgeOptions)
+            {
+                var edgeItem = new MenuItem
+                {
+                    Header = label,
+                    IsCheckable = true,
+                    IsChecked = currentAutoHideSide == side
+                };
+                edgeItem.Click += (_, _) =>
+                {
+                    var minSize = anchorable.ContentId != null && PanelConstraints.TryGetValue(anchorable.ContentId, out var c)
+                        ? (c.MinWidth, c.MinHeight)
+                        : ((double MinWidth, double MinHeight)?)null;
+                    WorkspaceDockingHelper.PinAnchorableToSide(
+                        DockManager.Layout,
+                        anchorable,
+                        side,
+                        minSize?.MinWidth,
+                        minSize?.MinHeight);
+                    NotifyManualLayoutChange();
+                };
+                pinSubmenu.Items.Add(edgeItem);
+            }
+
+            if (anchorable.IsAutoHidden)
+            {
+                pinSubmenu.Items.Add(new Separator());
+                var unpinItem = new MenuItem { Header = "Unpin (Restore Docked)" };
+                unpinItem.Click += (_, _) =>
+                {
+                    anchorable.ToggleAutoHide();
+                    DockManager.Layout.CollectGarbage();
+                    NotifyManualLayoutChange();
+                };
+                pinSubmenu.Items.Add(unpinItem);
+            }
+            menu.Items.Add(pinSubmenu);
+
+            // 3. Group as Tabs With submenu
+            var groupSubmenu = new MenuItem { Header = "Group as Tabs With" };
+            var peers = DockManager.Layout
+                .Descendents()
+                .OfType<LayoutAnchorable>()
+                .Where(a => !ReferenceEquals(a, anchorable) && !string.IsNullOrWhiteSpace(a.Title))
+                .OrderBy(a => a.Title, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            foreach (var peer in peers)
+            {
+                bool alreadyGrouped = !anchorable.IsAutoHidden &&
+                                      !peer.IsAutoHidden &&
+                                      anchorable.Parent is LayoutAnchorablePane &&
+                                      ReferenceEquals(anchorable.Parent, peer.Parent);
+                var groupItem = new MenuItem
+                {
+                    Header = peer.Title,
+                    IsCheckable = true,
+                    IsChecked = alreadyGrouped
+                };
+                groupItem.Click += (_, _) =>
+                {
+                    WorkspaceDockingHelper.GroupAnchorableWithTarget(anchorable, peer);
+                    NotifyManualLayoutChange();
+                };
+                groupSubmenu.Items.Add(groupItem);
+            }
+            if (groupSubmenu.Items.Count > 0)
+            {
+                menu.Items.Add(groupSubmenu);
+            }
+
+            // 4. Move to Window Edge submenu
+            var moveEdgeSubmenu = new MenuItem { Header = "Move to Window Edge" };
+            foreach (var (side, label) in edgeOptions)
+            {
+                var moveItem = new MenuItem { Header = $"Dock to {label}" };
+                moveItem.Click += (_, _) =>
+                {
+                    double? dockSize = null;
+                    if (anchorable.ContentId != null && PanelConstraints.TryGetValue(anchorable.ContentId, out var c))
+                    {
+                        dockSize = (side == AnchorSide.Top || side == AnchorSide.Bottom)
+                            ? Math.Max(c.MinHeight, 220)
+                            : Math.Max(c.MinWidth, 274);
+                    }
+                    WorkspaceDockingHelper.DockAnchorableToEdge(DockManager.Layout, anchorable, side, dockSize);
+                    NotifyManualLayoutChange();
+                };
+                moveEdgeSubmenu.Items.Add(moveItem);
+            }
+            menu.Items.Add(moveEdgeSubmenu);
+
+            menu.Items.Add(new Separator());
+
+            // 5. Hide Panel
+            var hideItem = new MenuItem
+            {
+                Header = "Hide Panel",
+                IsEnabled = anchorable.CanClose
+            };
+            hideItem.Click += (_, _) =>
+            {
+                anchorable.Hide();
+                NotifyManualLayoutChange();
+            };
+            menu.Items.Add(hideItem);
+
+            // 6. Reset to Default Layout
+            var resetItem = new MenuItem { Header = "Reset to Default Layout" };
+            resetItem.Click += (_, _) =>
+            {
+                ApplyLayoutFromManager(WorkspaceLayoutService.BuiltInDefaultName);
+            };
+            menu.Items.Add(resetItem);
         }
 
         private void ManageLayoutsMenu_Click(object sender, RoutedEventArgs e)
