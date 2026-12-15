@@ -69,6 +69,7 @@ namespace SMS_Search.Utils
             public const string WindowsAuth = "WINDOWSAUTH";
             public const string SqlUser = "SQLUSER";
             public const string SqlPassword = "SQLPASSWORD";
+            public const string QueryTimeoutSeconds = "QUERY_TIMEOUT_SECONDS";
             public const string SearchNetworkServers = "SEARCH_NETWORK_SERVERS";
             public const string DictionarySourceMode = "DICTIONARY_SOURCE_MODE";
             public const string DictionaryPath = "DICTIONARY_PATH";

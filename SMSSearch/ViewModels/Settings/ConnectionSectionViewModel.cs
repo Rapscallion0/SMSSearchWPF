@@ -71,6 +71,19 @@ namespace SMS_Search.ViewModels.Settings
             User = new ObservableSetting<string>(repository, AppSettings.Sections.Connection, AppSettings.Keys.SqlUser,
                 repository.GetValue(AppSettings.Sections.Connection, AppSettings.Keys.SqlUser) ?? "");
 
+            var timeoutStr = repository.GetValue(AppSettings.Sections.Connection, AppSettings.Keys.QueryTimeoutSeconds);
+            if (!int.TryParse(timeoutStr, out int queryTimeoutSeconds) || queryTimeoutSeconds < 0)
+            {
+                queryTimeoutSeconds = 120;
+            }
+            QueryTimeoutSeconds = new ObservableSetting<int>(
+                repository,
+                AppSettings.Sections.Connection,
+                AppSettings.Keys.QueryTimeoutSeconds,
+                queryTimeoutSeconds,
+                v => v.ToString(),
+                v => v >= 0 && v <= 3600);
+
             SearchNetworkServers = new ObservableSetting<bool>(repository, AppSettings.Sections.Connection, AppSettings.Keys.SearchNetworkServers,
                 repository.GetValue(AppSettings.Sections.Connection, AppSettings.Keys.SearchNetworkServers) == "1",
                 v => v ? "1" : "0");
@@ -377,6 +390,7 @@ namespace SMS_Search.ViewModels.Settings
         public ObservableSetting<string> Server { get; }
         public ObservableSetting<string> Database { get; }
         public ObservableSetting<string> User { get; }
+        public ObservableSetting<int> QueryTimeoutSeconds { get; }
         public ObservableSetting<bool> SearchNetworkServers { get; }
 
         public ObservableSetting<DictionarySourceMode> DictionarySourceMode { get; }

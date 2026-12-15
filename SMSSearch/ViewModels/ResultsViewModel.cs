@@ -559,13 +559,20 @@ namespace SMS_Search.ViewModels
             });
         }
 
+        private const int CustomSqlMaterializeLimit = 100_000;
+        private bool _hasShownLoadErrorForCurrentQuery;
+
         private void OnLoadError(object? sender, Exception ex)
         {
             System.Windows.Application.Current?.Dispatcher.BeginInvoke((Action)(() =>
             {
                 _logger.LogError("Data Load Error", ex);
-                _dialogService.ShowError(ex.Message, "Data Load Error");
                 StatusText = "Error loading data";
+                if (!_hasShownLoadErrorForCurrentQuery)
+                {
+                    _hasShownLoadErrorForCurrentQuery = true;
+                    _dialogService.ShowError(ex.Message, "Data Load Error");
+                }
             }));
         }
 
@@ -573,6 +580,7 @@ namespace SMS_Search.ViewModels
         {
             CurrentSearchCriteria = criteria;
             ColumnOrder.Clear();
+            _hasShownLoadErrorForCurrentQuery = false;
 
             _cts?.Cancel();
             _cts?.Dispose();
@@ -643,6 +651,57 @@ namespace SMS_Search.ViewModels
                 }
 
                 var queryResult = queryBuilder.Build(criteria, hasRbFields);
+
+                if (criteria.Mode == SearchMode.Field && criteria.Type == SearchType.CustomSql)
+                {
+                    var bounded = await _dataRepository.ExecuteQueryBoundedAsync(
+                        conn.Server,
+                        conn.Database,
+                        conn.User,
+                        conn.Password,
+                        queryResult.Sql,
+                        queryResult.Parameters,
+                        CustomSqlMaterializeLimit,
+                        token);
+
+                    if (bounded != null && !bounded.ExceededRowCap)
+                    {
+                        _lastSchema = bounded.Schema;
+                        _gridContext.LoadLocalTable(bounded.Data);
+                        _ = UpdateHeadersAsync();
+
+                        SyncSortStateFromContext();
+                        SearchResults = new VirtualizingCollection(_gridContext, _lastSchema);
+
+                        sw.Stop();
+                        _lastElapsedText = FormatElapsed(sw.Elapsed);
+                        TotalRecords = _gridContext.TotalCount;
+                        StatusText = BuildFoundStatusText(TotalRecords, null, 0, _lastElapsedText);
+                        _logger.LogInfo("Custom SQL completed in single pass. Found {RecordCount} records in {Elapsed}.", TotalRecords, _lastElapsedText);
+                        return;
+                    }
+
+                    if (bounded != null)
+                    {
+                        _logger.LogInfo(
+                            "Custom SQL exceeded {RowCap} rows; switching to server-side virtualized paging.",
+                            CustomSqlMaterializeLimit);
+                        _lastSchema = bounded.Schema;
+                        _gridContext.SetColumnSqlTypes(bounded.Schema);
+                        await _gridContext.LoadAsync(queryResult.Sql, queryResult.Parameters, null, token);
+                        _ = UpdateHeadersAsync();
+
+                        SyncSortStateFromContext();
+                        SearchResults = new VirtualizingCollection(_gridContext, _lastSchema);
+
+                        sw.Stop();
+                        _lastElapsedText = FormatElapsed(sw.Elapsed);
+                        TotalRecords = _gridContext.TotalCount;
+                        StatusText = BuildFoundStatusText(TotalRecords, null, 0, _lastElapsedText);
+                        _logger.LogInfo("Search completed successfully. Found {RecordCount} records in {Elapsed}.", TotalRecords, _lastElapsedText);
+                        return;
+                    }
+                }
 
                 // Load initial count and cache schema in parallel
                 var schemaTask = _gridContext.GetSchemaAsync(queryResult.Sql, queryResult.Parameters, token);
@@ -757,6 +816,7 @@ namespace SMS_Search.ViewModels
         {
             if (string.IsNullOrEmpty(columnName)) return;
 
+            _hasShownLoadErrorForCurrentQuery = false;
             _cts?.Cancel();
             _cts?.Dispose();
             _cts = new CancellationTokenSource();
@@ -809,6 +869,7 @@ namespace SMS_Search.ViewModels
         public async Task ApplyFilterAsync(string? filterText)
         {
              // Cancel previous search/filter
+             _hasShownLoadErrorForCurrentQuery = false;
              _cts?.Cancel();
              _cts = new CancellationTokenSource();
              var token = _cts.Token;

@@ -47,7 +47,9 @@ namespace SMS_Search.Data
         private readonly Dictionary<int, object?[]> _cache;
         private readonly Queue<int> _cacheKeys = new Queue<int>();
         private readonly HashSet<int> _pagesBeingFetched;
+        private readonly HashSet<int> _failedPages = new HashSet<int>();
         private readonly Dictionary<int, TaskCompletionSource<bool>> _pageCompletionSources;
+        private readonly SemaphoreSlim _pageFetchGate = new SemaphoreSlim(1, 1);
         private const int PageSize = 1000;
         private const int MaxCacheSize = 5000;
         private int _version = 0;
@@ -112,9 +114,10 @@ namespace SMS_Search.Data
                 _cache.Clear();
                 _cacheKeys.Clear();
                 _pagesBeingFetched.Clear();
+                _failedPages.Clear();
                 _pageCompletionSources.Clear();
             }
-            _columnSqlTypes.Clear();
+            SetColumnSqlTypes(table);
             _hasLoadedCount = false;
 
             RebuildLocalView();
@@ -427,6 +430,7 @@ namespace SMS_Search.Data
                     _cache.Clear();
                     _cacheKeys.Clear();
                     _pagesBeingFetched.Clear();
+                    _failedPages.Clear();
                     foreach (var tcs in _pageCompletionSources.Values)
                     {
                         tcs.TrySetResult(false);
@@ -477,18 +481,22 @@ namespace SMS_Search.Data
             int pageIndex = rowIndex / PageSize;
             int offsetInPage = rowIndex % PageSize;
 
-            // If we are past 70% of the current page, check if we should load the next page
+            // If we are past 70% of the current page, check if we should speculatively load the next page
+            // (only when no other page fetch is already in flight and the next page has not previously failed)
             if (offsetInPage > (PageSize * 0.7))
             {
-                int nextPageRowIndex = (pageIndex + 1) * PageSize;
+                int nextPageIndex = pageIndex + 1;
+                int nextPageRowIndex = nextPageIndex * PageSize;
                 if (nextPageRowIndex < TotalCount)
                 {
-                    bool nextCached;
+                    bool shouldPrefetch;
                     lock (_cacheLock)
                     {
-                        nextCached = _cache.ContainsKey(nextPageRowIndex);
+                        shouldPrefetch = !_cache.ContainsKey(nextPageRowIndex) &&
+                                         !_failedPages.Contains(nextPageIndex) &&
+                                         _pagesBeingFetched.Count == 0;
                     }
-                    if (!nextCached)
+                    if (shouldPrefetch)
                     {
                         _ = RequestPageAsync(nextPageRowIndex);
                     }
@@ -496,9 +504,11 @@ namespace SMS_Search.Data
             }
 
             object?[]? row;
+            bool isFailedPage;
             lock (_cacheLock)
             {
                 _cache.TryGetValue(rowIndex, out row);
+                isFailedPage = _failedPages.Contains(pageIndex);
             }
 
             if (row != null)
@@ -508,7 +518,10 @@ namespace SMS_Search.Data
                 return "";
             }
 
-            _ = RequestPageAsync(rowIndex);
+            if (!isFailedPage)
+            {
+                _ = RequestPageAsync(rowIndex);
+            }
             return null;
         }
 
@@ -520,14 +533,31 @@ namespace SMS_Search.Data
 
             lock (_cacheLock)
             {
-                if (_pagesBeingFetched.Contains(pageIndex)) return;
+                if (_pagesBeingFetched.Contains(pageIndex) ||
+                    _failedPages.Contains(pageIndex) ||
+                    _cache.ContainsKey(rowIndex))
+                {
+                    return;
+                }
                 currentVersion = _version;
                 token = _queryCts?.Token ?? CancellationToken.None;
                 _pagesBeingFetched.Add(pageIndex);
             }
 
+            bool gateAcquired = false;
             try
             {
+                await _pageFetchGate.WaitAsync(token);
+                gateAcquired = true;
+
+                lock (_cacheLock)
+                {
+                    if (_version != currentVersion || token.IsCancellationRequested || _cache.ContainsKey(rowIndex))
+                    {
+                        return;
+                    }
+                }
+
                 int offset = pageIndex * PageSize;
 
                 string? sortCol = SortColumn;
@@ -566,11 +596,23 @@ namespace SMS_Search.Data
             }
             catch (Exception ex)
             {
+                lock (_cacheLock)
+                {
+                    if (_version == currentVersion)
+                    {
+                        _failedPages.Add(pageIndex);
+                    }
+                }
                 System.Diagnostics.Debug.WriteLine("Page fetch error: " + ex.Message);
                 LoadError?.Invoke(this, ex);
             }
             finally
             {
+                if (gateAcquired)
+                {
+                    _pageFetchGate.Release();
+                }
+
                 lock (_cacheLock)
                 {
                     if (_version == currentVersion)
@@ -587,19 +629,24 @@ namespace SMS_Search.Data
             }
         }
 
+        public void SetColumnSqlTypes(DataTable schema)
+        {
+            _columnSqlTypes.Clear();
+            foreach (DataColumn col in schema.Columns)
+            {
+                if (col.ExtendedProperties.ContainsKey("SqlType"))
+                {
+                    _columnSqlTypes[col.ColumnName] = col.ExtendedProperties["SqlType"] as string;
+                }
+            }
+        }
+
         public async Task<DataTable> GetSchemaAsync(string sql, object? parameters, CancellationToken cancellationToken = default)
         {
              if (_server == null || _database == null) return new DataTable();
 
              var dt = await _repo.GetQuerySchemaAsync(_server, _database, _user, _pass, sql, parameters, cancellationToken);
-             _columnSqlTypes.Clear();
-             foreach(DataColumn col in dt.Columns)
-             {
-                 if(col.ExtendedProperties.ContainsKey("SqlType"))
-                 {
-                     _columnSqlTypes[col.ColumnName] = col.ExtendedProperties["SqlType"] as string;
-                 }
-             }
+             SetColumnSqlTypes(dt);
              return dt;
         }
 

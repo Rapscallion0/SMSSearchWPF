@@ -436,6 +436,116 @@ namespace SMSSearch.Tests
             Assert.StartsWith("Auto → ", vm.DictionaryStatusTooltip);
             dialog.Verify(d => d.ShowToast("Field dictionary reloaded.", "Field Dictionary", ToastType.Info), Times.Once);
         }
+
+        [Fact]
+        public async Task ExecuteSearchAsync_CustomSqlWithinCap_MaterializesLocallyWithoutCountOrPagingCalls()
+        {
+            var data = new DataTable();
+            var col = new DataColumn("CustomerID", typeof(string));
+            col.ExtendedProperties["SqlType"] = "varchar";
+            data.Columns.Add(col);
+            data.Rows.Add("020000");
+            data.Rows.Add("020016");
+
+            var schema = data.Clone();
+
+            var repoMock = new Mock<IDataRepository>();
+            repoMock
+                .Setup(r => r.ExecuteQueryBoundedAsync(
+                    It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(),
+                    It.IsAny<string>(), It.IsAny<object?>(), 100_000, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new BoundedQueryResult(data, schema, ExceededRowCap: false));
+
+            var gridContext = new VirtualGridContext(repoMock.Object);
+            var connSettings = new Mock<IConnectionSettingsService>();
+            connSettings.Setup(c => c.GetConnectionSettings()).Returns(new ConnectionSettingsInfo("srv", "db", "", null, true));
+            var dictMock = new Mock<IFieldDictionaryService>();
+            dictMock.Setup(d => d.GetStatus()).Returns(new DictionaryStatus());
+
+            using var vm = new ResultsViewModel(
+                gridContext,
+                new Mock<ILoggerService>().Object,
+                new Mock<IDialogService>().Object,
+                new Mock<IConfigService>().Object,
+                new Mock<IClipboardService>().Object,
+                connSettings.Object,
+                repoMock.Object,
+                dictMock.Object);
+
+            await vm.ExecuteSearchAsync(new SearchCriteria
+            {
+                Mode = SearchMode.Field,
+                Type = SearchType.CustomSql,
+                Value = "SELECT F1148 AS CustomerID FROM CLT_TAB ORDER BY F1148"
+            });
+
+            Assert.Equal(2, vm.TotalRecords);
+            Assert.Equal("020000", gridContext.GetValue(0, 0));
+            Assert.Equal("020016", gridContext.GetValue(1, 0));
+
+            repoMock.Verify(r => r.GetQueryCountAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(),
+                It.IsAny<string>(), It.IsAny<object?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+                Times.Never);
+            repoMock.Verify(r => r.GetQuerySchemaAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(),
+                It.IsAny<string>(), It.IsAny<object?>(), It.IsAny<CancellationToken>()),
+                Times.Never);
+        }
+
+        [Fact]
+        public async Task ExecuteSearchAsync_CustomSqlExceedingCap_FallsBackToServerSidePaging()
+        {
+            var schema = new DataTable();
+            var col = new DataColumn("CustomerID", typeof(string));
+            col.ExtendedProperties["SqlType"] = "varchar";
+            schema.Columns.Add(col);
+
+            var repoMock = new Mock<IDataRepository>();
+            repoMock
+                .Setup(r => r.ExecuteQueryBoundedAsync(
+                    It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(),
+                    It.IsAny<string>(), It.IsAny<object?>(), 100_000, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new BoundedQueryResult(new DataTable(), schema, ExceededRowCap: true));
+            repoMock
+                .Setup(r => r.GetQueryCountAsync(
+                    It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(),
+                    It.IsAny<string>(), It.IsAny<object?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(150_000);
+
+            var gridContext = new VirtualGridContext(repoMock.Object);
+            var connSettings = new Mock<IConnectionSettingsService>();
+            connSettings.Setup(c => c.GetConnectionSettings()).Returns(new ConnectionSettingsInfo("srv", "db", "", null, true));
+            var dictMock = new Mock<IFieldDictionaryService>();
+            dictMock.Setup(d => d.GetStatus()).Returns(new DictionaryStatus());
+
+            using var vm = new ResultsViewModel(
+                gridContext,
+                new Mock<ILoggerService>().Object,
+                new Mock<IDialogService>().Object,
+                new Mock<IConfigService>().Object,
+                new Mock<IClipboardService>().Object,
+                connSettings.Object,
+                repoMock.Object,
+                dictMock.Object);
+
+            await vm.ExecuteSearchAsync(new SearchCriteria
+            {
+                Mode = SearchMode.Field,
+                Type = SearchType.CustomSql,
+                Value = "SELECT F1148 AS CustomerID FROM CLT_TAB"
+            });
+
+            Assert.Equal(150_000, vm.TotalRecords);
+            repoMock.Verify(r => r.GetQueryCountAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(),
+                It.IsAny<string>(), It.IsAny<object?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+                Times.Once);
+            repoMock.Verify(r => r.GetQuerySchemaAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(),
+                It.IsAny<string>(), It.IsAny<object?>(), It.IsAny<CancellationToken>()),
+                Times.Never);
+        }
     }
 }
 

@@ -210,6 +210,16 @@
                     </StackPanel>
                 </ctrl:SettingControl>
 
+                <ctrl:SettingControl Header="Query Timeout (sec)" IsSaved="{Binding QueryTimeoutSeconds.IsSaved}">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBox Width="80" Height="25" VerticalContentAlignment="Center"
+                                 Text="{Binding QueryTimeoutSeconds.Value, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Text="Default 120 seconds (0 = unlimited)"
+                                   VerticalAlignment="Center" Margin="10,0,0,0"
+                                   FontSize="11" Opacity="0.7" />
+                    </StackPanel>
+                </ctrl:SettingControl>
+
                 <TextBlock Text="Saving Password..." Foreground="Blue" Margin="0,5,0,0"
                            Visibility="{Binding IsPasswordSaving, Converter={StaticResource BooleanToVisibilityConverter}}" />
             </StackPanel>

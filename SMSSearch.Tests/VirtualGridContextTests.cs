@@ -153,6 +153,110 @@ namespace SMSSearch.Tests
                 if (System.IO.File.Exists(xmlPath)) System.IO.File.Delete(xmlPath);
             }
         }
+
+        [Fact]
+        public async Task RequestPageAsync_SerializesConcurrentPageFetchesThroughGate()
+        {
+            var repoMock = new Mock<IDataRepository>();
+            repoMock
+                .Setup(r => r.GetQueryCountAsync(
+                    It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(),
+                    It.IsAny<string>(), It.IsAny<object?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(5000);
+
+            int inFlight = 0;
+            int maxObservedConcurrency = 0;
+            repoMock
+                .Setup(r => r.GetQueryPageAsync(
+                    It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(),
+                    It.IsAny<string>(), It.IsAny<object?>(), It.IsAny<int>(), It.IsAny<int>(),
+                    It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+                .Returns<string, string, string?, string?, string, object?, int, int, string?, string?, string?, CancellationToken>(
+                    async (_, _, _, _, _, _, offset, _, _, _, _, ct) =>
+                    {
+                        int now = Interlocked.Increment(ref inFlight);
+                        int prevMax;
+                        do
+                        {
+                            prevMax = maxObservedConcurrency;
+                            if (now <= prevMax) break;
+                        } while (Interlocked.CompareExchange(ref maxObservedConcurrency, now, prevMax) != prevMax);
+
+                        try
+                        {
+                            await Task.Delay(40, ct);
+                            return new List<object?[]> { new object?[] { $"Row_{offset}" } };
+                        }
+                        finally
+                        {
+                            Interlocked.Decrement(ref inFlight);
+                        }
+                    });
+
+            using var context = new VirtualGridContext(repoMock.Object);
+            context.SetConnection("srv", "db", null, null);
+            await context.LoadAsync("SELECT Code FROM Items", null);
+
+            // Trigger 3 different pages simultaneously
+            await Task.WhenAll(
+                context.WaitForRowAsync(0),
+                context.WaitForRowAsync(1000),
+                context.WaitForRowAsync(2000));
+
+            Assert.Equal(1, maxObservedConcurrency);
+            Assert.Equal("Row_0", context.GetValue(0, 0));
+            Assert.Equal("Row_1000", context.GetValue(1000, 0));
+            Assert.Equal("Row_2000", context.GetValue(2000, 0));
+        }
+
+        [Fact]
+        public async Task RequestPageAsync_FailedPageSuppressesRepeatFetchesUntilReload()
+        {
+            var repoMock = new Mock<IDataRepository>();
+            repoMock
+                .Setup(r => r.GetQueryCountAsync(
+                    It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(),
+                    It.IsAny<string>(), It.IsAny<object?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(2000);
+
+            int callCount = 0;
+            var errorRaised = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
+            repoMock
+                .Setup(r => r.GetQueryPageAsync(
+                    It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(),
+                    It.IsAny<string>(), It.IsAny<object?>(), It.IsAny<int>(), It.IsAny<int>(),
+                    It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+                .Returns<string, string, string?, string?, string, object?, int, int, string?, string?, string?, CancellationToken>(
+                    (_, _, _, _, _, _, _, _, _, _, _, _) =>
+                    {
+                        callCount++;
+                        if (callCount == 1)
+                        {
+                            return Task.FromException<IReadOnlyList<object?[]>>(new TimeoutException("Execution Timeout Expired"));
+                        }
+                        return Task.FromResult<IReadOnlyList<object?[]>>(new List<object?[]> { new object?[] { "Recovered" } });
+                    });
+
+            using var context = new VirtualGridContext(repoMock.Object);
+            context.LoadError += (_, ex) => errorRaised.TrySetResult(ex);
+            context.SetConnection("srv", "db", null, null);
+            await context.LoadAsync("SELECT Code FROM Items", null);
+
+            await context.WaitForRowAsync(0);
+            await errorRaised.Task;
+
+            // Repeated GetValue calls after a failed fetch must NOT re-fire GetQueryPageAsync
+            Assert.Null(context.GetValue(0, 0));
+            Assert.Null(context.GetValue(1, 0));
+            await Task.Delay(30);
+            Assert.Equal(1, callCount);
+
+            // Reloading clears failed page state and permits fetching again
+            await context.LoadAsync("SELECT Code FROM Items", null);
+            await context.WaitForRowAsync(0);
+            Assert.Equal(2, callCount);
+            Assert.Equal("Recovered", context.GetValue(0, 0));
+        }
     }
 }
 

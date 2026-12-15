@@ -153,6 +153,7 @@ namespace SMS_Search.Utils
 
             // Connection
             SetValue(AppSettings.Sections.Connection, AppSettings.Keys.WindowsAuth, "True");
+            SetValue(AppSettings.Sections.Connection, AppSettings.Keys.QueryTimeoutSeconds, "120");
             SetValue(AppSettings.Sections.Connection, AppSettings.Keys.SearchNetworkServers, "0");
             SetValue(AppSettings.Sections.Connection, AppSettings.Keys.DictionarySourceMode, "Auto");
             SetValue(AppSettings.Sections.Connection, AppSettings.Keys.DictionaryPath, "");
