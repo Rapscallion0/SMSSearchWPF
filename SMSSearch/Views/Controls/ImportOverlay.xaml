@@ -26,29 +26,42 @@
             </Border.Effect>
         </Border>
 
-        <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="8" Padding="20" MinWidth="450" MaxWidth="600"
+        <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="8" Padding="20" MinWidth="450" MaxWidth="640"
                 BorderBrush="{DynamicResource BorderBrushKey}" BorderThickness="1">
 
             <StackPanel>
                 <TextBlock Text="Import Tables" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,15" HorizontalAlignment="Center"/>
 
-                <Border x:Name="DropZone" BorderBrush="#2196F3" BorderThickness="2" CornerRadius="5" Background="{DynamicResource SurfaceAltBrush}" Padding="20" Margin="0,0,0,20">
-                    <StackPanel HorizontalAlignment="Center">
+                <Border x:Name="DropZone" BorderBrush="#2196F3" BorderThickness="2" CornerRadius="5" Background="{DynamicResource SurfaceAltBrush}" Padding="20" Margin="0,0,0,20"
+                        IsEnabled="{Binding IsNotBusy}">
+                    <StackPanel HorizontalAlignment="Stretch">
                         <TextBlock Text="Drag and Drop .sql files here" FontSize="16" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,0,0,10"/>
                         <TextBlock Text="or" HorizontalAlignment="Center" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,10"/>
                         <Button Content="Browse for Files" Command="{Binding BrowseFilesCommand}" Padding="15,5" HorizontalAlignment="Center"/>
 
-                        <ItemsControl ItemsSource="{Binding SelectedFiles}" Margin="0,15,0,0">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding}" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12" Margin="0,2"/>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                        <ScrollViewer MaxHeight="130" VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
+                            <ItemsControl ItemsSource="{Binding SelectedFiles}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,2">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{Binding}" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding}"/>
+                                            <Button Grid.Column="1" Content="×" FontSize="12" Padding="5,0" Margin="6,0,0,0" VerticalAlignment="Center"
+                                                    ToolTip="Remove file"
+                                                    Command="{Binding DataContext.RemoveFileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
                     </StackPanel>
                 </Border>
 
-                <Grid Margin="0,0,0,10">
+                <Grid Margin="0,0,0,10" IsEnabled="{Binding IsNotBusy}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
@@ -67,12 +80,13 @@
                         <ComboBox ItemsSource="{Binding TargetDatabases}" Text="{Binding TargetDatabaseSuffix, UpdateSourceTrigger=PropertyChanged}" IsEditable="True" Width="200" Padding="2" ToolTip="Enter a suffix or select an existing one"/>
                     </StackPanel>
 
-                    <TextBlock Text="Schema Source:" VerticalAlignment="Center" Grid.Row="2" Grid.Column="0" Margin="0,0,10,0"/>
-                    <StackPanel Orientation="Horizontal" Grid.Row="2" Grid.Column="1" VerticalAlignment="Center">
-                        <RadioButton Content="Template Database" IsChecked="{Binding IsTemplateSource}" IsEnabled="{Binding CanChangeTemplateDatabase}" GroupName="ImportSchemaSource" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                        <RadioButton Content="Fields.csv" IsChecked="{Binding IsFieldsCsvSource}" IsEnabled="{Binding CanChangeTemplateDatabase}" GroupName="ImportSchemaSource" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                        <RadioButton Content="Infer from .sql" IsChecked="{Binding IsInferSource}" IsEnabled="{Binding CanChangeTemplateDatabase}" GroupName="ImportSchemaSource" VerticalAlignment="Center"/>
-                        <ToggleButton x:Name="TemplateInfoButton" Width="20" Height="20" Margin="6,0,0,0" Padding="0"
+                    <TextBlock Text="Schema Source:" VerticalAlignment="Top" Grid.Row="2" Grid.Column="0" Margin="0,2,10,0"/>
+                    <WrapPanel Orientation="Horizontal" Grid.Row="2" Grid.Column="1" VerticalAlignment="Center">
+                        <RadioButton Content="Template Database" IsChecked="{Binding IsTemplateSource}" IsEnabled="{Binding CanChangeTemplateDatabase}" GroupName="ImportSchemaSource" Margin="0,0,12,4" VerticalAlignment="Center"/>
+                        <RadioButton Content="Fields.csv" IsChecked="{Binding IsFieldsCsvSource}" IsEnabled="{Binding CanChangeTemplateDatabase}" GroupName="ImportSchemaSource" Margin="0,0,12,4" VerticalAlignment="Center"/>
+                        <RadioButton Content="RB_FIELDS / RB_TABLES (.sql)" IsChecked="{Binding IsCustomRbSqlSource}" IsEnabled="{Binding CanChangeTemplateDatabase}" GroupName="ImportSchemaSource" Margin="0,0,12,4" VerticalAlignment="Center"/>
+                        <RadioButton Content="Infer from .sql" IsChecked="{Binding IsInferSource}" IsEnabled="{Binding CanChangeTemplateDatabase}" GroupName="ImportSchemaSource" Margin="0,0,6,4" VerticalAlignment="Center"/>
+                        <ToggleButton x:Name="TemplateInfoButton" Width="20" Height="20" Margin="2,0,0,4" Padding="0"
                                       Background="Transparent" BorderThickness="0" VerticalAlignment="Center" Cursor="Hand"
                                       ToolTip="Click for details about Schema Sources">
                             <ToggleButton.Template>
@@ -94,7 +108,7 @@
                                         <DropShadowEffect Color="Black" BlurRadius="6" ShadowDepth="2" Opacity="0.25"/>
                                     </Border.Effect>
                                 </Border>
-                                <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushKey}" BorderThickness="1" CornerRadius="6" Padding="12" MaxWidth="360">
+                                <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushKey}" BorderThickness="1" CornerRadius="6" Padding="12" MaxWidth="380">
                                     <StackPanel>
                                         <TextBlock Text="Import Schema Source" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,6"/>
                                         <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,6">
@@ -105,6 +119,10 @@
                                             <Run Text="Fields.csv: " FontWeight="SemiBold"/>
                                             <Run Text="Resolves column types from Fields.csv (and prompts only for columns missing from Fields.csv)."/>
                                         </TextBlock>
+                                        <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,6">
+                                            <Run Text="RB_FIELDS / RB_TABLES (.sql): " FontWeight="SemiBold"/>
+                                            <Run Text="Imports your custom RB_FIELDS and optional RB_TABLES script first and resolves table column types from it. Files named RB_FIELDS.sql, rb_fields_Load.sql, RB_TABLES.sql, or rb_tables_Load.sql dropped above are auto-detected."/>
+                                        </TextBlock>
                                         <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource PrimaryTextBrush}">
                                             <Run Text="Infer from .sql: " FontWeight="SemiBold"/>
                                             <Run Text="Infers column names and data types directly from the .sql files."/>
@@ -113,7 +131,7 @@
                                 </Border>
                             </Grid>
                         </Popup>
-                    </StackPanel>
+                    </WrapPanel>
 
                     <TextBlock Text="Template Database:" VerticalAlignment="Center" Grid.Row="4" Grid.Column="0" Margin="0,0,10,0"
                                Visibility="{Binding IsTemplateSource, Converter={StaticResource BoolToVis}}"/>
@@ -144,7 +162,7 @@
                     </StackPanel>
                 </Border>
 
-                <StackPanel Visibility="{Binding IsFieldsCsvSource, Converter={StaticResource BoolToVis}}" Margin="0,0,0,10">
+                <StackPanel Visibility="{Binding IsFieldsCsvSource, Converter={StaticResource BoolToVis}}" Margin="0,0,0,10" IsEnabled="{Binding IsNotBusy}">
                     <Grid Margin="0,0,0,8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
@@ -161,7 +179,36 @@
                               ToolTip="Creates RB_FIELDS and RB_TABLES in the target DBUSER_* database using Fields.csv"/>
                 </StackPanel>
 
-                <CheckBox Content="Confirm inferred column types before creating tables" IsChecked="{Binding ConfirmInferredTypes}" Margin="0,0,0,10">
+                <StackPanel Visibility="{Binding IsCustomRbSqlSource, Converter={StaticResource BoolToVis}}" Margin="0,0,0,10" IsEnabled="{Binding IsNotBusy}">
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="100"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="RB_FIELDS.sql:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBox Grid.Column="1" Text="{Binding CustomRbFieldsDisplay, Mode=OneWay}" IsReadOnly="True" Height="24" VerticalContentAlignment="Center" Margin="0,0,6,0"
+                                 ToolTip="{Binding CustomRbFieldsSqlPath}"/>
+                        <Button Grid.Column="2" Content="Browse..." Command="{Binding BrowseCustomRbFieldsCommand}" Padding="10,3" Margin="0,0,4,0"/>
+                        <Button Grid.Column="3" Content="Clear" Command="{Binding ClearCustomRbFieldsCommand}" IsEnabled="{Binding HasCustomRbFieldsPath}" Padding="8,3"/>
+                    </Grid>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="100"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="RB_TABLES.sql:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBox Grid.Column="1" Text="{Binding CustomRbTablesDisplay, Mode=OneWay}" IsReadOnly="True" Height="24" VerticalContentAlignment="Center" Margin="0,0,6,0"
+                                 ToolTip="{Binding CustomRbTablesSqlPath}"/>
+                        <Button Grid.Column="2" Content="Browse..." Command="{Binding BrowseCustomRbTablesCommand}" Padding="10,3" Margin="0,0,4,0"/>
+                        <Button Grid.Column="3" Content="Clear" Command="{Binding ClearCustomRbTablesCommand}" IsEnabled="{Binding HasCustomRbTablesPath}" Padding="8,3"/>
+                    </Grid>
+                </StackPanel>
+
+                <CheckBox Content="Confirm inferred column types before creating tables" IsChecked="{Binding ConfirmInferredTypes}" IsEnabled="{Binding IsNotBusy}" Margin="0,0,0,10">
                     <CheckBox.Style>
                         <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
                             <Setter Property="Visibility" Value="Collapsed"/>
@@ -174,12 +221,20 @@
                     </CheckBox.Style>
                 </CheckBox>
 
-                <CheckBox Content="Switch to imported database after completion" IsChecked="{Binding SwitchToDatabaseAfterImport}" Margin="0,0,0,20"/>
+                <CheckBox Content="Switch to imported database after completion" IsChecked="{Binding SwitchToDatabaseAfterImport}" IsEnabled="{Binding IsNotBusy}" Margin="0,0,0,20"/>
 
                 <!-- Progress Section -->
                 <StackPanel Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" Margin="0,0,0,15">
-                    <ProgressBar IsIndeterminate="{Binding IsProgressIndeterminate}" Value="{Binding ProgressValue}" Minimum="0" Maximum="100" Height="10" Margin="0,0,0,5"/>
-                    <TextBlock Text="{Binding ProgressStatusText}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" HorizontalAlignment="Center"/>
+                    <Grid Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="{Binding ProgressStatusText}" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Grid.Column="1" Text="{Binding ProgressPercentageText}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="8,0,0,0"/>
+                    </Grid>
+                    <ProgressBar IsIndeterminate="{Binding IsProgressIndeterminate}" Value="{Binding ProgressValue}" Minimum="0" Maximum="100" Height="10" Margin="0,0,0,4"/>
+                    <TextBlock Text="{Binding ProgressDetailsText}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" HorizontalAlignment="Center"/>
                 </StackPanel>
 
                 <!-- Action Buttons -->
@@ -189,44 +244,33 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <Button Content="Delete Database" Command="{Binding DeleteDatabaseCommand}" Padding="15,5" Foreground="White" Background="#F44336" BorderThickness="0" Grid.Column="0">
-                        <Button.Style>
-                            <Style TargetType="Button">
-                                <Setter Property="Visibility" Value="Collapsed"/>
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="Button">
-                                            <Border Background="{TemplateBinding Background}" CornerRadius="3" Padding="{TemplateBinding Padding}">
-                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            </Border>
-                                            <ControlTemplate.Triggers>
-                                                <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter Property="Background" Value="#D32F2F"/>
-                                                </Trigger>
-                                                <Trigger Property="IsEnabled" Value="False">
-                                                    <Setter Property="Background" Value="#EF9A9A"/>
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding CanChangeTemplateDatabase}" Value="False">
-                                        <Setter Property="Visibility" Value="Visible"/>
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding IsBusy}" Value="True">
-                                        <Setter Property="IsEnabled" Value="False"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
-
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Grid.Column="1">
-                        <Button Content="Cancel" Command="{Binding CancelCommand}" Padding="15,5" Margin="0,0,10,0">
+                    <StackPanel Orientation="Horizontal" Grid.Column="0">
+                        <Button Content="Open Log" Command="{Binding OpenLogCommand}" Padding="12,5" ToolTip="Open today's application log file"/>
+                        <Button Content="Delete Database" Command="{Binding DeleteDatabaseCommand}" Padding="15,5" Margin="8,0,0,0" Foreground="White" Background="#F44336" BorderThickness="0">
                             <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                <Style TargetType="Button">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border Background="{TemplateBinding Background}" CornerRadius="3" Padding="{TemplateBinding Padding}">
+                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter Property="Background" Value="#D32F2F"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsEnabled" Value="False">
+                                                        <Setter Property="Background" Value="#EF9A9A"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
                                     <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CanChangeTemplateDatabase}" Value="False">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
                                         <DataTrigger Binding="{Binding IsBusy}" Value="True">
                                             <Setter Property="IsEnabled" Value="False"/>
                                         </DataTrigger>
@@ -234,6 +278,10 @@
                                 </Style>
                             </Button.Style>
                         </Button>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Grid.Column="1">
+                        <Button Content="{Binding CancelButtonText}" Command="{Binding CancelCommand}" IsEnabled="{Binding CanCancel}" Padding="15,5" Margin="0,0,10,0"/>
                         <Button Content="Import" Command="{Binding ImportCommand}" Padding="15,5" Background="#2196F3" Foreground="White" BorderThickness="0">
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">

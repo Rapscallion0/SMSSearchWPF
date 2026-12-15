@@ -33,7 +33,7 @@ namespace SMS_Search.Views
                 rectSeparator.Visibility = Visibility.Visible;
 
                 // Check if it's a log file
-                bool isLogFile = (type == ToastType.Error || type == ToastType.Warning) &&
+                bool isLogFile = (type == ToastType.Error || type == ToastType.Warning || type == ToastType.Success) &&
                                  System.IO.Path.GetFileName(_filePath).StartsWith("SMSSearch_log", StringComparison.OrdinalIgnoreCase);
 
                 if (isLogFile)

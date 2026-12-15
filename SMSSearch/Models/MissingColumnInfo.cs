@@ -11,6 +11,7 @@ namespace SMS_Search.Models
     public class MissingColumnInfo
     {
         public string ColumnName { get; set; } = "";
+        public string Description { get; set; } = "";
         public bool IsInSource { get; set; }
         public bool IsInTarget { get; set; }
         public bool IsMissing => !IsInSource || !IsInTarget;

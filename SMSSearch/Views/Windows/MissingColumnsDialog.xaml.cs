@@ -23,8 +23,8 @@ namespace SMS_Search.Views.Windows
                 HeaderText.Text = "Confirm Column Data Types";
                 HeaderText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x19, 0x76, 0xD2));
                 MessageText.Text = $"Review and adjust the inferred SQL data types for table '{tableName}' before creating it.";
-                ColumnsGrid.Columns[1].Visibility = Visibility.Collapsed;
-                ColumnsGrid.Columns[2].Visibility = Visibility.Collapsed;
+                InTemplateColumn.Visibility = Visibility.Collapsed;
+                InSourceColumn.Visibility = Visibility.Collapsed;
             }
             else
             {
@@ -44,6 +44,8 @@ namespace SMS_Search.Views.Windows
                 }
             }
 
+            bool hasDescriptions = System.Linq.Enumerable.Any(_columns, c => !string.IsNullOrWhiteSpace(c.Description));
+            DescriptionColumn.Visibility = hasDescriptions ? Visibility.Visible : Visibility.Collapsed;
             ColumnsGrid.ItemsSource = _columns;
             Result = new MissingColumnDialogResult { Action = MissingColumnAction.Cancel, Columns = _columns };
         }

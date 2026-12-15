@@ -7,6 +7,7 @@ namespace SMS_Search.Data
     {
         TemplateDatabase,
         FieldsCsv,
+        CustomRbSql,
         InferFromSql
     }
 
@@ -80,6 +81,25 @@ namespace SMS_Search.Data
             };
         }
 
+        public static string MapRbFieldTypeToSqlType(string? rbFieldType, InferredColumnType inferredFallback = InferredColumnType.Unknown)
+        {
+            string code = NormalizeTypeCode(rbFieldType);
+            return code switch
+            {
+                "C" => "NVARCHAR(MAX)",
+                "D" => "DATETIME",
+                "F" => "BIT",
+                "I" => inferredFallback == InferredColumnType.BigInt ? "BIGINT" : "INT",
+                "M" => "MONEY",
+                "N" => "FLOAT",
+                "T" => "VARCHAR(32)",
+                "X" => "NVARCHAR(MAX)",
+                _ => inferredFallback != InferredColumnType.Unknown
+                    ? new InferredColumnDefinition(string.Empty, inferredFallback).ToSqlType()
+                    : "NVARCHAR(MAX)"
+            };
+        }
+
         private static string NormalizeTypeCode(string? rawType)
         {
             if (string.IsNullOrWhiteSpace(rawType)) return string.Empty;
@@ -92,12 +112,12 @@ namespace SMS_Search.Data
 
             return t.ToUpperInvariant() switch
             {
-                "C" or "CHAR" or "VARCHAR" or "STRING" => "C",
+                "C" or "CHAR" or "VARCHAR" or "STRING" or "MEMO" or "GUID" => "C",
                 "D" or "DATE" or "DATETIME" => "D",
                 "F" or "FLAG" or "BOOL" or "BOOLEAN" or "BIT" => "F",
-                "I" or "INT" or "INTEGER" => "I",
+                "I" or "INT" or "INTEGER" or "LONGINT" or "LARGEINT" or "SMALLINT" => "I",
                 "M" or "MONEY" or "CURRENCY" => "M",
-                "N" or "NUM" or "NUMERIC" or "DECIMAL" => "N",
+                "N" or "NUM" or "NUMERIC" or "DECIMAL" or "DOUBLE" or "FLOAT" or "SINGLE" or "EXTENDED" => "N",
                 "T" or "TIME" => "T",
                 "X" or "XML" => "X",
                 _ => t.ToUpperInvariant()

@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 
 #nullable enable
 
@@ -77,9 +78,9 @@ namespace SMS_Search.Data
         /// <summary>
         /// Builds a CREATE TABLE [dbo].[tableName] (...) statement from the parsed SQL statements.
         /// </summary>
-        public static string BuildCreateTableSql(string tableName, IReadOnlyList<string> statements)
+        public static string BuildCreateTableSql(string tableName, IReadOnlyList<string> statements, CancellationToken cancellationToken = default)
         {
-            var columns = InferColumns(statements);
+            var columns = InferColumns(statements, cancellationToken);
             return BuildCreateTableSql(tableName, columns.Select(c => (c.Name, c.ToSqlType())).ToList());
         }
 
@@ -106,9 +107,10 @@ namespace SMS_Search.Data
         /// <summary>
         /// Extracts column definitions and infers their types from CREATE VIEW and INSERT statements.
         /// </summary>
-        public static List<InferredColumnDefinition> InferColumns(IReadOnlyList<string> statements)
+        public static List<InferredColumnDefinition> InferColumns(IReadOnlyList<string> statements, CancellationToken cancellationToken = default)
         {
-            var columnNames = ExtractColumnNames(statements);
+            cancellationToken.ThrowIfCancellationRequested();
+            var columnNames = ExtractColumnNames(statements, cancellationToken);
             if (columnNames.Count == 0)
             {
                 return new List<InferredColumnDefinition>();
@@ -121,8 +123,14 @@ namespace SMS_Search.Data
                 colIndexMap[columns[i].Name] = i;
             }
 
+            int statementIndex = 0;
             foreach (var stmt in statements)
             {
+                if ((statementIndex++ & 1023) == 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
                 if (!stmt.TrimStart().StartsWith("INSERT", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
@@ -159,10 +167,17 @@ namespace SMS_Search.Data
             return columns;
         }
 
-        private static List<string> ExtractColumnNames(IReadOnlyList<string> statements)
+        private static List<string> ExtractColumnNames(IReadOnlyList<string> statements, CancellationToken cancellationToken)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            int idx = 0;
             foreach (var stmt in statements)
             {
+                if ((idx++ & 1023) == 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
                 var viewMatch = CreateViewColumnsRegex.Match(stmt);
                 if (viewMatch.Success)
                 {
@@ -175,8 +190,14 @@ namespace SMS_Search.Data
                 }
             }
 
+            idx = 0;
             foreach (var stmt in statements)
             {
+                if ((idx++ & 1023) == 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
                 var insertMatch = InsertColumnsRegex.Match(stmt);
                 if (insertMatch.Success)
                 {
@@ -363,7 +384,7 @@ namespace SMS_Search.Data
             }
 
             int maxDays = DateTime.IsLeapYear(year) ? 366 : 365;
-            return year >= 1900 && year <= 2100 && dayOfYear >= 1 && dayOfYear <= maxDays;
+            return year >= 1753 && year <= 9999 && dayOfYear >= 1 && dayOfYear <= maxDays;
         }
 
         private static InferredColumnType WidenType(InferredColumnType current, InferredColumnType observed)

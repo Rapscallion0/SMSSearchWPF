@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -71,6 +73,7 @@ namespace SMS_Search.ViewModels
         [NotifyPropertyChangedFor(nameof(CanSelectTemplateDatabase))]
         [NotifyPropertyChangedFor(nameof(IsTemplateSource))]
         [NotifyPropertyChangedFor(nameof(IsFieldsCsvSource))]
+        [NotifyPropertyChangedFor(nameof(IsCustomRbSqlSource))]
         [NotifyPropertyChangedFor(nameof(IsInferSource))]
         private ImportSchemaSource _schemaSource = ImportSchemaSource.TemplateDatabase;
 
@@ -95,6 +98,19 @@ namespace SMS_Search.ViewModels
                 if (value)
                 {
                     SchemaSource = ImportSchemaSource.FieldsCsv;
+                    UseTemplateDatabase = false;
+                }
+            }
+        }
+
+        public bool IsCustomRbSqlSource
+        {
+            get => SchemaSource == ImportSchemaSource.CustomRbSql;
+            set
+            {
+                if (value)
+                {
+                    SchemaSource = ImportSchemaSource.CustomRbSql;
                     UseTemplateDatabase = false;
                 }
             }
@@ -163,6 +179,67 @@ namespace SMS_Search.ViewModels
         }
 
         [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(CustomRbFieldsDisplay))]
+        [NotifyPropertyChangedFor(nameof(HasCustomRbFieldsPath))]
+        private string? _customRbFieldsSqlPath;
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(CustomRbTablesDisplay))]
+        [NotifyPropertyChangedFor(nameof(HasCustomRbTablesPath))]
+        private string? _customRbTablesSqlPath;
+
+        public bool HasCustomRbFieldsPath => !string.IsNullOrWhiteSpace(CustomRbFieldsSqlPath);
+        public bool HasCustomRbTablesPath => !string.IsNullOrWhiteSpace(CustomRbTablesSqlPath);
+
+        public string CustomRbFieldsDisplay => HasCustomRbFieldsPath
+            ? CustomRbFieldsSqlPath!
+            : "Select RB_FIELDS.sql / rb_fields_Load.sql (or drop above)...";
+
+        public string CustomRbTablesDisplay => HasCustomRbTablesPath
+            ? CustomRbTablesSqlPath!
+            : "Optional — select RB_TABLES.sql / rb_tables_Load.sql...";
+
+        [RelayCommand]
+        private void BrowseCustomRbFields()
+        {
+            if (IsBusy) return;
+            string? path = _dialogService.OpenFileDialog("RB_FIELDS SQL (RB_FIELDS*.sql;rb_fields*.sql)|RB_FIELDS.sql;rb_fields_Load.sql|SQL Files (*.sql)|*.sql|All files (*.*)|*.*");
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                CustomRbFieldsSqlPath = path;
+                RemoveMatchingSelectedFile(path);
+                if (CanChangeTemplateDatabase) IsCustomRbSqlSource = true;
+            }
+        }
+
+        [RelayCommand]
+        private void ClearCustomRbFields()
+        {
+            if (IsBusy) return;
+            CustomRbFieldsSqlPath = null;
+        }
+
+        [RelayCommand]
+        private void BrowseCustomRbTables()
+        {
+            if (IsBusy) return;
+            string? path = _dialogService.OpenFileDialog("RB_TABLES SQL (RB_TABLES*.sql;rb_tables*.sql)|RB_TABLES.sql;rb_tables_Load.sql|SQL Files (*.sql)|*.sql|All files (*.*)|*.*");
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                CustomRbTablesSqlPath = path;
+                RemoveMatchingSelectedFile(path);
+                if (CanChangeTemplateDatabase) IsCustomRbSqlSource = true;
+            }
+        }
+
+        [RelayCommand]
+        private void ClearCustomRbTables()
+        {
+            if (IsBusy) return;
+            CustomRbTablesSqlPath = null;
+        }
+
+        [ObservableProperty]
         private bool _confirmInferredTypes;
 
         public bool CanSelectTemplateDatabase => UseTemplateDatabase && CanChangeTemplateDatabase;
@@ -171,16 +248,40 @@ namespace SMS_Search.ViewModels
         private bool _switchToDatabaseAfterImport;
 
         [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(IsNotBusy))]
+        [NotifyPropertyChangedFor(nameof(CanCancel))]
+        [NotifyPropertyChangedFor(nameof(CancelButtonText))]
         private bool _isBusy;
 
+        public bool IsNotBusy => !IsBusy;
+
         [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(CanCancel))]
+        [NotifyPropertyChangedFor(nameof(CancelButtonText))]
+        private bool _isCancelling;
+
+        public bool CanCancel => !IsCancelling;
+        public string CancelButtonText => IsCancelling ? "Cancelling..." : "Cancel";
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(ProgressPercentageText))]
         private bool _isProgressIndeterminate;
 
         [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(ProgressPercentageText))]
         private double _progressValue;
+
+        public string ProgressPercentageText => IsProgressIndeterminate
+            ? ""
+            : $"{Math.Clamp(ProgressValue, 0, 100):0}%";
 
         [ObservableProperty]
         private string _progressStatusText = "";
+
+        [ObservableProperty]
+        private string _progressDetailsText = "";
+
+        private CancellationTokenSource? _importCts;
 
         public ObservableCollection<string> SelectedFiles { get; }
         public ObservableCollection<string> Databases { get; }
@@ -272,22 +373,71 @@ namespace SMS_Search.ViewModels
         [RelayCommand]
         private void BrowseFiles()
         {
+            if (IsBusy) return;
             string? file = _dialogService.OpenFileDialog("SQL Files (*.sql)|*.sql|All Files (*.*)|*.*");
             if (!string.IsNullOrEmpty(file))
             {
-                if (!SelectedFiles.Contains(file))
-                    SelectedFiles.Add(file);
+                AddSqlFiles(new[] { file });
             }
         }
 
         [RelayCommand]
         private void HandleDroppedFiles(string[] files)
         {
+            AddSqlFiles(files);
+        }
+
+        [RelayCommand]
+        private void RemoveFile(string? file)
+        {
+            if (IsBusy || string.IsNullOrEmpty(file)) return;
+            SelectedFiles.Remove(file);
+        }
+
+        private void AddSqlFiles(IEnumerable<string> files)
+        {
+            if (IsBusy || files == null) return;
+
             foreach (var file in files)
             {
-                if (Path.GetExtension(file).Equals(".sql", StringComparison.OrdinalIgnoreCase) && !SelectedFiles.Contains(file))
+                if (string.IsNullOrWhiteSpace(file)) continue;
+                if (!Path.GetExtension(file).Equals(".sql", StringComparison.OrdinalIgnoreCase)) continue;
+
+                string fileName = Path.GetFileName(file);
+                if (IsRbFieldsSqlFile(fileName))
+                {
+                    CustomRbFieldsSqlPath = file;
+                    RemoveMatchingSelectedFile(file);
+                    if (CanChangeTemplateDatabase) IsCustomRbSqlSource = true;
+                }
+                else if (IsRbTablesSqlFile(fileName))
+                {
+                    CustomRbTablesSqlPath = file;
+                    RemoveMatchingSelectedFile(file);
+                    if (CanChangeTemplateDatabase) IsCustomRbSqlSource = true;
+                }
+                else if (!SelectedFiles.Any(existing => existing.Equals(file, StringComparison.OrdinalIgnoreCase)))
                 {
                     SelectedFiles.Add(file);
+                }
+            }
+        }
+
+        private static bool IsRbFieldsSqlFile(string fileName) =>
+            fileName.Equals("RB_FIELDS.sql", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("rb_fields_Load.sql", StringComparison.OrdinalIgnoreCase);
+
+        private static bool IsRbTablesSqlFile(string fileName) =>
+            fileName.Equals("RB_TABLES.sql", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("rb_tables_Load.sql", StringComparison.OrdinalIgnoreCase);
+
+        private void RemoveMatchingSelectedFile(string file)
+        {
+            for (int i = SelectedFiles.Count - 1; i >= 0; i--)
+            {
+                if (SelectedFiles[i].Equals(file, StringComparison.OrdinalIgnoreCase))
+                {
+                    SelectedFiles.RemoveAt(i);
                 }
             }
         }
@@ -295,6 +445,18 @@ namespace SMS_Search.ViewModels
         [RelayCommand]
         private void Cancel()
         {
+            if (IsBusy)
+            {
+                if (_importCts != null && !IsCancelling)
+                {
+                    IsCancelling = true;
+                    ProgressStatusText = "Cancelling import and rolling back current table...";
+                    ProgressDetailsText = "";
+                    _importCts.Cancel();
+                }
+                return;
+            }
+
             SelectedFiles.Clear();
             RequestClose?.Invoke();
         }
@@ -348,9 +510,37 @@ namespace SMS_Search.ViewModels
         }
 
         [RelayCommand]
+        private void OpenLog()
+        {
+            try
+            {
+                string logPath = _logger.GetCurrentLogPath();
+                if (string.IsNullOrWhiteSpace(logPath) || !File.Exists(logPath))
+                {
+                    _dialogService.ShowMessage(
+                        $"No log file has been created yet at:\n{logPath}",
+                        "Open Log");
+                    return;
+                }
+
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = logPath,
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to open log file from Import overlay");
+                _dialogService.ShowError($"Unable to open log file: {ex.Message}", "Open Log Error");
+            }
+        }
+
+        [RelayCommand]
         private async Task ImportAsync()
         {
-            if (SelectedFiles.Count == 0)
+            bool hasCustomRbFiles = IsCustomRbSqlSource && (HasCustomRbFieldsPath || HasCustomRbTablesPath);
+            if (SelectedFiles.Count == 0 && !hasCustomRbFiles)
             {
                 _dialogService.ShowMessage("Please select at least one .sql file to import.", "Import");
                 return;
@@ -391,20 +581,97 @@ namespace SMS_Search.ViewModels
                 fieldsCsvOptions = new FieldsCsvImportOptions(entries, PopulateDictionaryTables);
             }
 
+            CustomRbSqlImportOptions? customRbSqlOptions = null;
+            if (IsCustomRbSqlSource)
+            {
+                if (!HasCustomRbFieldsPath && !HasCustomRbTablesPath)
+                {
+                    _dialogService.ShowMessage("Please select an RB_FIELDS.sql or RB_TABLES.sql file to use as the schema source.", "Import");
+                    return;
+                }
+
+                if (HasCustomRbFieldsPath && !File.Exists(CustomRbFieldsSqlPath))
+                {
+                    _dialogService.ShowMessage($"The selected RB_FIELDS.sql file could not be found:\n{CustomRbFieldsSqlPath}", "Import");
+                    return;
+                }
+
+                if (HasCustomRbTablesPath && !File.Exists(CustomRbTablesSqlPath))
+                {
+                    _dialogService.ShowMessage($"The selected RB_TABLES.sql file could not be found:\n{CustomRbTablesSqlPath}", "Import");
+                    return;
+                }
+
+                customRbSqlOptions = new CustomRbSqlImportOptions(
+                    HasCustomRbFieldsPath ? CustomRbFieldsSqlPath : null,
+                    HasCustomRbTablesPath ? CustomRbTablesSqlPath : null);
+            }
+
+            _importCts?.Dispose();
+            _importCts = new CancellationTokenSource();
+            var cancellationToken = _importCts.Token;
+
+            IsCancelling = false;
             IsBusy = true;
             IsProgressIndeterminate = true;
+            ProgressValue = 0;
             ProgressStatusText = "Starting import process...";
+            ProgressDetailsText = "";
+
+            var uiDispatcher = System.Windows.Application.Current?.Dispatcher;
+
+            void RunOnUi(Action action)
+            {
+                if (uiDispatcher != null && !uiDispatcher.CheckAccess())
+                {
+                    uiDispatcher.BeginInvoke(action);
+                }
+                else
+                {
+                    action();
+                }
+            }
+
+            Task<T> InvokeOnUiAsync<T>(Func<Task<T>> asyncFunc)
+            {
+                if (uiDispatcher != null && !uiDispatcher.CheckAccess())
+                {
+                    return uiDispatcher.InvokeAsync(asyncFunc).Task.Unwrap();
+                }
+                return asyncFunc();
+            }
 
             try
             {
                 var conn = _connectionSettingsService.GetConnectionSettings();
 
-                _logger.LogInfo("Starting import process for target DB: {TargetDb} from template DB: {TemplateDb}", fullTargetDbName, effectiveTemplateDb ?? "(None)");
-                await _repository.PerformImportProcessAsync(conn.Server, conn.User, conn.Password, fullTargetDbName, effectiveTemplateDb, SelectedFiles.ToList(),
-                    progress => {
+                string schemaSourceName = IsTemplateSource
+                    ? "TemplateDatabase"
+                    : (IsFieldsCsvSource ? "FieldsCsv" : (IsCustomRbSqlSource ? "CustomRbSql" : "InferFromSql"));
+
+                _logger.LogInfo(
+                    "Starting import process: TargetDb={TargetDb}, SchemaSource={SchemaSource}, TemplateDb={TemplateDb}, CustomRbFields={CustomRbFields}, CustomRbTables={CustomRbTables}, FileCount={FileCount}",
+                    fullTargetDbName,
+                    schemaSourceName,
+                    effectiveTemplateDb ?? "(None)",
+                    customRbSqlOptions?.RbFieldsSqlPath ?? "(None)",
+                    customRbSqlOptions?.RbTablesSqlPath ?? "(None)",
+                    SelectedFiles.Count);
+                await _repository.PerformImportProcessAsync(
+                    conn.Server,
+                    conn.User,
+                    conn.Password,
+                    fullTargetDbName,
+                    effectiveTemplateDb,
+                    SelectedFiles.ToList(),
+                    progress =>
+                    {
                         try
                         {
-                            App.Current.Dispatcher.BeginInvoke((Action)(() => {
+                            RunOnUi(() =>
+                            {
+                                if (IsCancelling) return;
+
                                 if (progress.IsIndeterminate)
                                 {
                                     IsProgressIndeterminate = true;
@@ -415,14 +682,16 @@ namespace SMS_Search.ViewModels
                                     ProgressValue = progress.Percentage;
                                 }
                                 ProgressStatusText = progress.Message;
-                            }));
+                                ProgressDetailsText = progress.Details ?? "";
+                            });
                         }
                         catch (Exception ex)
                         {
                             _logger.LogError("Error updating UI progress during import", ex);
                         }
                     },
-                    async tableName => {
+                    tableName => InvokeOnUiAsync(async () =>
+                    {
                         try
                         {
                             _logger.LogInfo("Prompting user for existing table action: {TableName}", tableName);
@@ -435,12 +704,31 @@ namespace SMS_Search.ViewModels
                             _logger.LogError(ex, "Error displaying TableExistsPrompt for table {TableName}", tableName);
                             throw;
                         }
-                    },
-                    async (tableName, missingColumns, isTypeConfirmation) => {
+                    }),
+                    (tableName, missingColumns, isTypeConfirmation) => InvokeOnUiAsync(async () =>
+                    {
                         try
                         {
-                            _logger.LogInfo("Prompting user for columns on table: {TableName}. Count: {MissingCount}, IsTypeConfirmation: {IsTypeConfirmation}", tableName, missingColumns?.Count ?? 0, isTypeConfirmation);
-                            var result = await _dialogService.ShowMissingColumnsPromptAsync(tableName, missingColumns ?? new List<Models.MissingColumnInfo>(), isTypeConfirmation);
+                            var colsToShow = missingColumns ?? new List<Models.MissingColumnInfo>();
+                            if (_fieldDictionaryService != null && colsToShow.Any(c => string.IsNullOrWhiteSpace(c.Description)))
+                            {
+                                var localDict = _fieldDictionaryService.GetEntries(CustomFieldsCsvPath);
+                                if (localDict.Count > 0)
+                                {
+                                    foreach (var col in colsToShow)
+                                    {
+                                        if (string.IsNullOrWhiteSpace(col.Description) &&
+                                            localDict.TryGetValue(col.ColumnName, out var entry) &&
+                                            !string.IsNullOrWhiteSpace(entry.DescriptionEn))
+                                        {
+                                            col.Description = entry.DescriptionEn.Trim();
+                                        }
+                                    }
+                                }
+                            }
+
+                            _logger.LogInfo("Prompting user for columns on table: {TableName}. Count: {MissingCount}, IsTypeConfirmation: {IsTypeConfirmation}", tableName, colsToShow.Count, isTypeConfirmation);
+                            var result = await _dialogService.ShowMissingColumnsPromptAsync(tableName, colsToShow, isTypeConfirmation);
                             _logger.LogInfo("User completed columns prompt for table {TableName}. Action selected: {Action}", tableName, result.Action);
                             return result;
                         }
@@ -449,13 +737,19 @@ namespace SMS_Search.ViewModels
                             _logger.LogError(ex, "Error displaying MissingColumnsPrompt for table {TableName}", tableName);
                             throw;
                         }
-                    },
+                    }),
                     confirmInferredTypes: IsInferSource && ConfirmInferredTypes,
-                    fieldsCsvOptions: fieldsCsvOptions);
+                    fieldsCsvOptions: fieldsCsvOptions,
+                    customRbSqlOptions: customRbSqlOptions,
+                    cancellationToken: cancellationToken);
 
                 _logger.LogInfo("Import process completed successfully from view model perspective.");
 
-                _dialogService.ShowToast("Import completed successfully.", "Import", Views.ToastType.Success);
+                _dialogService.ShowToast(
+                    "Import completed successfully.",
+                    "Import",
+                    Views.ToastType.Success,
+                    filePath: _logger.GetCurrentLogPath());
 
                 SelectedFiles.Clear();
                 RequestClose?.Invoke();
@@ -465,6 +759,20 @@ namespace SMS_Search.ViewModels
                     await ImportCompleted.Invoke(fullTargetDbName, SwitchToDatabaseAfterImport);
                 }
             }
+            catch (OperationCanceledException)
+            {
+                _logger.LogInfo("Import process cancelled by user for target DB: {TargetDb}", fullTargetDbName);
+                _dialogService.ShowToast(
+                    "Import cancelled. Any previously completed tables were kept and the in-progress table was rolled back.",
+                    "Import Cancelled",
+                    Views.ToastType.Warning,
+                    filePath: _logger.GetCurrentLogPath());
+
+                if (DatabasesChanged != null)
+                {
+                    await DatabasesChanged.Invoke();
+                }
+            }
             catch (Exception ex)
             {
                 _logger.LogError("Import process failed", ex);
@@ -472,8 +780,12 @@ namespace SMS_Search.ViewModels
             }
             finally
             {
+                _importCts?.Dispose();
+                _importCts = null;
+                IsCancelling = false;
                 IsBusy = false;
                 ProgressStatusText = "";
+                ProgressDetailsText = "";
             }
         }
     }
@@ -483,5 +795,6 @@ namespace SMS_Search.ViewModels
         public bool IsIndeterminate { get; set; }
         public double Percentage { get; set; }
         public string Message { get; set; } = "";
+        public string? Details { get; set; }
     }
 }
