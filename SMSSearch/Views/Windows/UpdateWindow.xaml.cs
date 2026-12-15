@@ -1,12 +1,14 @@
 using System;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Reflection;
+using System.Text.RegularExpressions;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
-using SMS_Search.Utils;
 using System.Windows.Documents;
-using System.Text.RegularExpressions;
-using System.Diagnostics;
-using System.Windows.Navigation;
+using System.Windows.Shell;
+using SMS_Search.Utils;
 
 namespace SMS_Search.Views.Windows
 {
@@ -14,6 +16,9 @@ namespace SMS_Search.Views.Windows
     {
         private readonly UpdateInfo _updateInfo;
         private readonly UpdateChecker _updateChecker;
+        private CancellationTokenSource? _updateCts;
+        private bool _isUpdating;
+        private bool _isInstalling;
 
         public UpdateWindow(UpdateInfo updateInfo, UpdateChecker updateChecker)
         {
@@ -40,10 +45,9 @@ namespace SMS_Search.Views.Windows
 
                 ParseAndAddMarkdown(changelog, ChangelogPanel);
             }
-
         }
 
-        private void Window_LocationChanged(object? sender, System.EventArgs e)
+        private void Window_LocationChanged(object? sender, EventArgs e)
         {
             ToastWindow.UpdateAllToastPositions(false, this);
         }
@@ -113,7 +117,7 @@ namespace SMS_Search.Views.Windows
                 // Ensure text right after header does not inherit header styles if it's supposed to be normal paragraph
                 if (fontSize > 12 || fontWeight == FontWeights.Bold)
                 {
-                     currentTextBlock = null;
+                    currentTextBlock = null;
                 }
             }
         }
@@ -151,22 +155,24 @@ namespace SMS_Search.Views.Windows
                 {
                     var match = Regex.Match(part, @"^\[(.+)\]\((.+)\)$");
                     var link = new Hyperlink(new Run(match.Groups[1].Value)) { NavigateUri = new Uri(match.Groups[2].Value) };
-                    link.RequestNavigate += (s, e) => {
-                         if (e.Uri.Scheme == Uri.UriSchemeHttp || e.Uri.Scheme == Uri.UriSchemeHttps)
-                         {
-                             Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
-                         }
+                    link.RequestNavigate += (s, e) =>
+                    {
+                        if (e.Uri.Scheme == Uri.UriSchemeHttp || e.Uri.Scheme == Uri.UriSchemeHttps)
+                        {
+                            Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+                        }
                     };
                     textBlock.Inlines.Add(link);
                 }
                 else if (Regex.IsMatch(part, @"^https?://[^\s]+$"))
                 {
                     var link = new Hyperlink(new Run(part)) { NavigateUri = new Uri(part) };
-                    link.RequestNavigate += (s, e) => {
-                         if (e.Uri.Scheme == Uri.UriSchemeHttp || e.Uri.Scheme == Uri.UriSchemeHttps)
-                         {
-                             Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
-                         }
+                    link.RequestNavigate += (s, e) =>
+                    {
+                        if (e.Uri.Scheme == Uri.UriSchemeHttp || e.Uri.Scheme == Uri.UriSchemeHttps)
+                        {
+                            Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+                        }
                     };
                     textBlock.Inlines.Add(link);
                 }
@@ -179,25 +185,136 @@ namespace SMS_Search.Views.Windows
 
         private async void YesButton_Click(object sender, RoutedEventArgs e)
         {
+            if (_isUpdating) return;
+
+            _isUpdating = true;
+            _isInstalling = false;
+            _updateCts?.Dispose();
+            _updateCts = new CancellationTokenSource();
+
             ActionPanel.Visibility = Visibility.Collapsed;
+            ErrorPanel.Visibility = Visibility.Collapsed;
             ProgressPanel.Visibility = Visibility.Visible;
+            CancelButton.IsEnabled = true;
 
-            var progressReporter = new Progress<double>(value =>
+            StatusTextBlock.Text = "Starting update...";
+            PercentTextBlock.Text = string.Empty;
+            DetailsTextBlock.Text = string.Empty;
+            UpdateProgressBar.IsIndeterminate = true;
+            UpdateProgressBar.Value = 0;
+            TaskbarInfo.ProgressState = TaskbarItemProgressState.Indeterminate;
+            TaskbarInfo.ProgressValue = 0;
+
+            var progressReporter = new Progress<UpdateProgress>(ApplyProgress);
+
+            try
             {
-                UpdateProgressBar.Value = value;
-            });
-
-            var statusReporter = new Progress<string>(status =>
+                await _updateChecker.DownloadAndInstallUpdateAsync(_updateInfo, progressReporter, _updateCts.Token);
+            }
+            finally
             {
-                StatusTextBlock.Text = status;
-            });
+                _isUpdating = false;
+                _updateCts?.Dispose();
+                _updateCts = null;
+            }
+        }
 
-            await _updateChecker.DownloadAndInstallUpdateAsync(_updateInfo, progressReporter, statusReporter);
+        private void ApplyProgress(UpdateProgress p)
+        {
+            switch (p.Stage)
+            {
+                case UpdateStage.Failed:
+                    TaskbarInfo.ProgressState = TaskbarItemProgressState.Error;
+                    ProgressPanel.Visibility = Visibility.Collapsed;
+                    ErrorTextBlock.Text = p.StatusText;
+                    ErrorPanel.Visibility = Visibility.Visible;
+                    return;
+
+                case UpdateStage.Cancelled:
+                    TaskbarInfo.ProgressState = TaskbarItemProgressState.None;
+                    TaskbarInfo.ProgressValue = 0;
+                    ProgressPanel.Visibility = Visibility.Collapsed;
+                    ActionPanel.Visibility = Visibility.Visible;
+                    return;
+            }
+
+            StatusTextBlock.Text = p.StatusText;
+
+            if (p.Stage == UpdateStage.Installing)
+            {
+                _isInstalling = true;
+                CancelButton.IsEnabled = false;
+            }
+
+            if (p.Percentage.HasValue)
+            {
+                double clamped = Math.Clamp(p.Percentage.Value, 0.0, 100.0);
+                UpdateProgressBar.IsIndeterminate = false;
+                UpdateProgressBar.Value = clamped;
+                PercentTextBlock.Text = $"{clamped:F0}%";
+                TaskbarInfo.ProgressState = TaskbarItemProgressState.Normal;
+                TaskbarInfo.ProgressValue = clamped / 100.0;
+            }
+            else
+            {
+                UpdateProgressBar.IsIndeterminate = true;
+                PercentTextBlock.Text = string.Empty;
+                TaskbarInfo.ProgressState = TaskbarItemProgressState.Indeterminate;
+            }
+
+            DetailsTextBlock.Text = FormatDetails(p);
+        }
+
+        private static string FormatDetails(UpdateProgress p)
+        {
+            switch (p.Stage)
+            {
+                case UpdateStage.Connecting:
+                    return "Waiting for response...";
+                case UpdateStage.Downloading:
+                    if (p.BytesDownloaded.HasValue && p.TotalBytes.HasValue && p.TotalBytes.Value > 0)
+                    {
+                        string baseText = $"{UpdateChecker.FormatBytes(p.BytesDownloaded.Value)} / {UpdateChecker.FormatBytes(p.TotalBytes.Value)}";
+                        return p.BytesPerSecond is > 0
+                            ? $"{baseText}  •  {UpdateChecker.FormatSpeed(p.BytesPerSecond.Value)}"
+                            : baseText;
+                    }
+                    if (p.BytesDownloaded.HasValue)
+                    {
+                        string downloaded = UpdateChecker.FormatBytes(p.BytesDownloaded.Value);
+                        return p.BytesPerSecond is > 0
+                            ? $"{downloaded}  •  {UpdateChecker.FormatSpeed(p.BytesPerSecond.Value)}"
+                            : downloaded;
+                    }
+                    return string.Empty;
+                case UpdateStage.Extracting:
+                    return "Unpacking update package...";
+                case UpdateStage.Installing:
+                    return "Closing SMS Search and applying update...";
+                default:
+                    return string.Empty;
+            }
+        }
+
+        private void CancelButton_Click(object sender, RoutedEventArgs e)
+        {
+            CancelButton.IsEnabled = false;
+            StatusTextBlock.Text = "Cancelling...";
+            _updateCts?.Cancel();
         }
 
         private void NoButton_Click(object sender, RoutedEventArgs e)
         {
             this.Close();
+        }
+
+        protected override void OnClosing(CancelEventArgs e)
+        {
+            if (_isUpdating && !_isInstalling)
+            {
+                _updateCts?.Cancel();
+            }
+            base.OnClosing(e);
         }
     }
 }

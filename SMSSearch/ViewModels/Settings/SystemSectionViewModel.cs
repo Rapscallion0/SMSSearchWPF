@@ -26,6 +26,10 @@ namespace SMS_Search.ViewModels.Settings
         [ObservableProperty]
         private string? _updateStatusColor = null;
 
+        [ObservableProperty]
+        [NotifyCanExecuteChangedFor(nameof(CheckUpdateCommand))]
+        private bool _isCheckingForUpdates;
+
         public override string Title => "System";
         public override ControlTemplate Icon => (ControlTemplate)System.Windows.Application.Current.FindResource("Icon_Nav_Logging");
 
@@ -152,13 +156,18 @@ namespace SMS_Search.ViewModels.Settings
             }
         }
 
-        [RelayCommand]
+        private bool CanCheckUpdate() => !IsCheckingForUpdates;
+
+        [RelayCommand(CanExecute = nameof(CanCheckUpdate))]
         private async Task CheckUpdateAsync()
         {
             string? exePath = System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName;
             var version = exePath != null ? System.Diagnostics.FileVersionInfo.GetVersionInfo(exePath).FileVersion : "Unknown";
             try
             {
+                IsCheckingForUpdates = true;
+                UpdateStatusMessage = "Checking for updates...";
+                UpdateStatusColor = null;
                 _loggerService.LogInfo("Manual update check triggered by user.");
                 var info = await _updateChecker.CheckForUpdatesAsync();
 
@@ -189,6 +198,10 @@ namespace SMS_Search.ViewModels.Settings
                 UpdateStatusMessage = $"Failed to check for updates.";
                 UpdateStatusColor = "Red";
                 _dialogService.ShowToast("Failed to check for updates: " + ex.Message, "Update Error", ToastType.Error);
+            }
+            finally
+            {
+                IsCheckingForUpdates = false;
             }
         }
 

@@ -8,6 +8,9 @@
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance Type=vm:SystemSectionViewModel}"
              d:DesignHeight="450" d:DesignWidth="800">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+    </UserControl.Resources>
 
     <StackPanel Margin="0,0,0,20">
 
@@ -45,9 +48,24 @@
                     <StackPanel>
                         <CheckBox IsChecked="{Binding CheckUpdate.Value}" Content="Automatically check for updates on startup" />
                         <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
-                            <Button Content="Check Now" Command="{Binding CheckUpdateCommand}" Width="100" HorizontalAlignment="Left" />
+                            <Button Command="{Binding CheckUpdateCommand}" Width="100" HorizontalAlignment="Left">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                        <Setter Property="Content" Value="Check Now"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsCheckingForUpdates}" Value="True">
+                                                <Setter Property="Content" Value="Checking..."/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
                             <TextBlock Text="{Binding UpdateStatusMessage}" Foreground="{Binding UpdateStatusColor}" Margin="10,0,0,0" VerticalAlignment="Center" />
                         </StackPanel>
+                        <ProgressBar Height="4"
+                                     IsIndeterminate="True"
+                                     Margin="0,6,0,0"
+                                     Visibility="{Binding IsCheckingForUpdates, Converter={StaticResource BoolToVis}}"/>
                     </StackPanel>
                 </ctrl:SettingControl>
             </StackPanel>
